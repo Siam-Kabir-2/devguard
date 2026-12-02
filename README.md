@@ -14,7 +14,7 @@ Open [the app](http://localhost:8080/) and [the health endpoint](http://localhos
 
 ## Run the starter with Java 21
 
-The `starter` profile serves the landing page and health endpoint without a database. From `backend/` on Windows, use PowerShell:
+The `starter` profile serves the shared overview and health endpoint without a database. From `backend/` on Windows, use PowerShell:
 
 ```powershell
 .\mvnw.cmd "-Dspring-boot.run.profiles=starter" spring-boot:run
@@ -22,8 +22,12 @@ The `starter` profile serves the landing page and health endpoint without a data
 
 On macOS or Linux, run `./mvnw -Dspring-boot.run.profiles=starter spring-boot:run` from `backend/`. The default profile expects PostgreSQL and reads `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD` from the environment.
 
+## Shared interface
+
+New Thymeleaf pages can use `fragments/layout :: page(title, content)` from `backend/src/main/resources/templates/`. Pass a `<main id="main-content" class="workspace" tabindex="-1">` element as `content` so the page shares the navigation, keyboard skip link, and page spacing. Bootstrap 5.3 and `static/css/devguard.css` provide the shared styling.
+
 ## Verify and contribute
 
-Run `./mvnw verify` from `backend/` (`.\mvnw.cmd verify` on Windows). The starter smoke tests exercise the Thymeleaf page and actuator health endpoint.
+Run `./mvnw verify` from `backend/` (`.\mvnw.cmd verify` on Windows). The starter smoke tests exercise the overview, stylesheets, and actuator health endpoint.
 
 Start each feature branch from `develop`. Open a pull request into `develop`, link the issue, and request a teammate review. Release changes reach `main` through a reviewed pull request from `develop`.

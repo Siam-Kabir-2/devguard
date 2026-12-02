@@ -11,7 +11,8 @@ public class SecurityConfig {
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
 		return http.authorizeHttpRequests(requests -> requests
-				.requestMatchers("/", "/actuator/health").permitAll()
+				.requestMatchers("/", "/actuator/health", "/css/devguard.css",
+						"/webjars/bootstrap/5.3.8/css/bootstrap.min.css").permitAll()
 				.anyRequest().denyAll())
 			.build();
 	}
