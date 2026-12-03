@@ -4,7 +4,7 @@
 **Updated:** 3 December 2026 | **Course:** CSE 3220 — Software Engineering Lab | **Institution:** KUET | **Repository:** `Siam-Kabir-2/devguard` | **Board:** `DevGuard — Development Board`
 
 ### How to interpret this document
-This is the written successor to the DevGuard Professional Engineering Handbook (V3.0). It reflects the updated Siam/Shawon ownership, IntelliJ/Maven baseline, repair protocol and GitHub workflow. The design below defines implementation targets. Use the README for the working baseline and inspect the checkout and GitHub before acting. Preserve existing functioning code and reconcile discrepancies deliberately.
+This is the current V4.0 specification. Use the [development guide](DEVELOPMENT.md) for terminal setup and the [shared contracts](INTEGRATION_CONTRACTS.md) for feature handoffs. The design defines what the team will implement. Compare it with the checkout and GitHub before acting.
 
 ## 1. Product and scope
 
@@ -39,7 +39,9 @@ The original teacher instructions explicitly prioritize the professional softwar
 
 Marks: design patterns & code quality 20 (patterns 10, clean code/naming 5, exceptions 5); security 15 (Spring Security 5, password encryption 3, RBAC 7); testing 15 (unit quality 7, integration 5, CI 3); Docker 10 (Dockerfile 4, Compose 4, env 2); Git/CI 15 (protection 5, workflow 5, automatic deployment 5); database 10; deployment/demo 10 (5+5); documentation 5. Total 100. Optional +10 Actuator/Prometheus/Grafana (2+4+4), +10 extra platform deployment/documentation (5+5). Do bonus work only after baseline.
 
-**Automatic failure conditions:** no design patterns, no RBAC, direct push to main, no Docker, no tests or no deployment. Never bypass these to accelerate development. Do not fabricate evidence of approval, test counts or deployment.
+**Automatic failure conditions:** no design patterns, no RBAC, direct push to main, no Docker, no tests or no deployment. Record actual review, test and deployment evidence.
+
+The repository policy in §15 includes an administrator PR-only review exception. The course rubric above still asks for an approving review. Retain genuine teammate review evidence for assessment and confirm how the teacher treats any administrator-merged PR used as rubric evidence.
 
 ### Role naming decision (must resolve early)
 The original DevGuard proposal preferred ADMIN / DEVELOPER / REVIEWER; the teacher's written rubric says ADMIN / SELLER / BUYER. Obtain explicit teacher approval before using alternative internal role names. If none is available, use the exact mandated stored role names and map SELLER to developer behavior and BUYER to reviewer behavior in UI/documentation. Record the mapping in an ADR; use one role vocabulary consistently in migrations, Spring authorities, tests, annotations and templates. Do not maintain two competing role systems or use labels alone as enforcement. If existing code uses different roles, inspect migration impact before changing it. Public registration creates only the developer-equivalent role; reviewers/admins are assigned by an admin. No hardcoded public admin password.
@@ -57,11 +59,11 @@ The original DevGuard proposal preferred ADMIN / DEVELOPER / REVIEWER; the teach
 | Integrations | OSV API, PMD, GitHub REST API; Jackson and Spring HTTP client |
 | Testing | JUnit 5, Mockito, SpringBootTest, MockMvc, PostgreSQL test environment (Testcontainers or CI service) |
 | Delivery | Docker multi-stage build, Compose, GitHub Actions, Render |
-| Tooling | IntelliJ IDEA with Maven import; Git/GitHub, optional GitHub CLI/MCP |
+| Tooling | Codex and PowerShell, Java 21, Maven Wrapper, Git and GitHub CLI. IntelliJ IDEA and VS Code are optional. |
 
 Preserve an already compatible supported Spring Boot line rather than automatically upgrading major versions. For a genuinely empty scaffold, choose a maintained stable Spring Boot release compatible with Java 21, required starters, Flyway PostgreSQL, Thymeleaf extras if used, and teacher lab environment; confirm from official docs/Initializr, pin it in POM and record rationale. Do not blindly use latest, snapshot or milestone. Use Boot dependency management for Spring dependencies; pin versions of other tools/plugins not managed by Boot. No mix of `javax.*` and `jakarta.*` APIs. Verify `java -version`, `./mvnw -v`/`mvnw.cmd -v`, and dependency tree. If already using a different valid package, document rather than rename for aesthetics. Don't introduce Lombok or mapstruct merely to reduce lines; ordinary explicit code is acceptable.
 
-## 4. IntelliJ-first project structure
+## 4. Terminal-first project structure
 
 ### 4.1 Canonical target: one Maven root
 
@@ -73,6 +75,8 @@ devguard/                                  # one Git root
 ├── .mvn/wrapper/                           # wrapper config & required tracked assets
 ├── docs/
 │   ├── DEVGUARD_CONTEXT.md
+│   ├── DEVELOPMENT.md                     # terminal onboarding and team workflow
+│   ├── INTEGRATION_CONTRACTS.md             # shared feature seams
 │   ├── architecture.md
 │   ├── api.md
 │   ├── testing.md
@@ -81,7 +85,7 @@ devguard/                                  # one Git root
 ├── src/
 │   ├── main/
 │   │   ├── java/com/devguard/
-│   │   │   ├── DevGuardApplication.java   # @SpringBootApplication, common root
+│   │   │   ├── DevguardApplication.java   # @SpringBootApplication, common root
 │   │   │   ├── config/                     # security, HTTP clients, scan executor
 │   │   │   ├── common/                     # errors, shared primitives, validation
 │   │   │   ├── auth/                       # registration, authentication
@@ -126,31 +130,23 @@ devguard/                                  # one Git root
 ├── Dockerfile
 ├── docker-compose.yml
 ├── render.yaml                            # if actual deployment uses it
-├── CONTRIBUTING.md
 └── README.md
 ```
 
-This is a target, not a demand to generate dozens of empty files/folders up front. Only create a module's code when it serves real functionality; Git does not track empty folders. The old handbook had `backend/src/...` because it evolved from a separate frontend proposal. Root Maven is now preferred for straightforward IntelliJ import. If the checkout has a valid nested backend, relocate it only as a reviewed foundation migration; update wrapper, POM, package names, test paths, Docker build context, CI working directories, README and deployment together. Do not leave two POMs or two main classes. If team already relies on a different coherent layout, propose migration vs retain, with actual evidence; don't discard useful implementation.
+Create a module's source and resource paths when it has a real caller. The root POM already existed on the foundation branch. Preserve that layout, one application entry point, and standard Maven source and test directories. Any future approved layout change must update wrapper, Docker and CI paths together.
 
 ### 4.2 Package convention
 Feature packages own their API, service, entities and persistence. For example `project/{controller,service,domain,repository,dto}`; for small features keep direct classes rather than excessive nesting. Cross-feature coordination through public services/contracts, not grabbing another feature's internals. Avoid common dumping grounds, cyclic service dependencies, service locator, generic `BaseService` abstractions and identical wrappers with no purpose. MVC pages and REST controllers call the same service. The application class belongs above all Spring component packages.
 
-### 4.3 IntelliJ setup for every teammate
-1. Clone the same repository into a single directory. Open the repository root `pom.xml` as a Maven project (File > Open); trust only team-owned code. Select installed JDK 21 for Project SDK, Maven importer/runner and language level as applicable. Reload Maven. Do not manually change source roots to hide bad Maven paths.
-2. `src/main/java`, `src/main/resources`, `src/test/java`, `src/test/resources` should resolve from Maven; Maven output is `target/`. Check Maven tool window and application main class. Do not create a second IDEA project inside the first.
-3. Create a local Spring Boot/application run configuration for `DevGuardApplication` with correct working directory and environment variables; run PostgreSQL locally or via Compose. Document environment names in `.env.example`; IntelliJ does not automatically load arbitrary `.env` files for every run. Do not commit local run configs with passwords. A shared `.run` configuration may be reviewed if it contains no secrets and is portable; not required.
-4. Maven commands from root:
-   - PowerShell: `.\mvnw.cmd -v`, `.\mvnw.cmd clean verify`, `.\mvnw.cmd spring-boot:run`
-   - Bash: `./mvnw -v`, `./mvnw clean verify`, `./mvnw spring-boot:run`
-   - `docker compose up --build` for the full app+DB once Docker artifacts are implemented.
-5. Commit wrapper scripts and properties/assets required by that wrapper type. Maintain LF + executable bit for `mvnw` on Linux, platform-appropriate `mvnw.cmd`. Add `.gitattributes` if needed. Never require each teammate to install exactly the same system Maven manually. CI must use wrapper, not IntelliJ project metadata.
+### 4.3 Terminal setup for every teammate
+Open the existing repository root in Codex and use PowerShell for building and running the application. Select JDK 21, confirm `.\mvnw.cmd -v`, and run `.\mvnw.cmd clean verify`. Use `./mvnw` on Bash. Keep the checkout, toolchains, caches and outputs on the selected development drive where possible. The [development guide](DEVELOPMENT.md) covers starter, native PostgreSQL, Compose and optional editor setup. Maven import uses the same root POM in IntelliJ IDEA or VS Code.
 
 ### 4.4 Ignore policy
 Ignore `target/`, `out/`, `.idea/`, `*.iml`, `*.iws`, `.env` and private `.env.*` variants (explicitly allow `.env.example`), logs, local temp scan directories, IDE/cache/OS files and local secret overrides. Don't accidentally ignore Maven wrapper artifacts, migrations, source/test resources or Docker files. If credentials were ever tracked, remove them from active files, notify owner to rotate them; don't rewrite history without explicit coordinated approval. Never commit cloned scanned repositories or generated scan reports containing external source. `.dockerignore` excludes `.git`, local secrets, IDE files, build output and temporary directories while keeping required Maven/build source.
 
-## 5. Initial scaffold rescue — first Codex task
+## 5. Foundation audit and repair
 
-The user attempted a common project scaffold recently and reports that Codex generated an incorrect structure and Git management. The actual files are not in this conversation. Do not infer the failure or destroy the checkout. Treat repair as a small reviewed task before feature implementation.
+The foundation repair continued the existing feature branch and PR #15. Use this checklist when a future foundation change affects the project structure or Git workflow.
 
 ### 5.1 Read-only audit
 From the opened workspace, inspect (adapt to OS and only use commands actually available):
@@ -177,11 +173,11 @@ Start from latest `origin/develop` on a feature branch such as `feature/1-repair
 
 ### 5.4 Exit gate
 - One Git root, existing history preserved; no orphan app or duplicate POM.
-- IntelliJ can import root POM with JDK 21; verify manually if no IDE access; report as unverified otherwise.
+- The root POM resolves standard Maven source, resource and test directories on JDK 21. Optional IDE import is outside the terminal readiness gate.
 - Wrapper invocation works on current OS; CI/Linux paths correct and executable bit preserved.
 - `clean verify` succeeds or exact real blocker is stated; no skipped tests disguised as passing.
 - Application starts with documented actual configuration when DB is available; record evidence, not screenshots fabricated by Codex.
-- `git diff --check` passes and no unrelated work/secrets changed. PR to develop, review and CI before shared integration. Never commit directly to protected branches.
+- `git diff --check` passes. The foundation PR targets develop and meets the mandatory CI and branch rules in §15.
 
 ## 6. System architecture and contracts
 
@@ -208,13 +204,15 @@ flowchart TD
 ```
 
 ### Shared domain contracts (coordinate before feature work)
-- `ScanContext`: project ID, requesting principal or actor ID, canonical repo owner/name, requested branch/default branch, resolved commit SHA, bounded workspace reference, policy snapshot/version, correlation ID. Immutable value type; not an HTTP DTO, no secrets.
+
+Use [the integration contract guide](INTEGRATION_CONTRACTS.md) for ownership, schema sequencing, API conventions and the handoff order.
+- `ScanContext`: run ID, project ID, requesting actor ID, canonical repository, requested/default ref, resolved commit SHA, bounded workspace, policy snapshot and correlation ID.
 - `AnalysisStrategy`: declares scan type and analyzes `ScanContext`, producing normalized outcome. Suggested scan types DEPENDENCY, QUALITY, PIPELINE. Do not hardcode `if scanner instanceof ...` throughout service code.
 - `AnalysisResult`: scan type, outcome (`SUCCESS`, `FAILED`, `UNSUPPORTED`, `PARTIAL`), findings/summary, coverage, provider/tool version, timestamps, safe error code. Success requires meaningful completed supported scan; empty findings is not sufficient.
-- `RepositorySnapshotProvider`: resolves known GitHub repository + commit and supplies bounded source workspace; GitHub transport implementation by Shawon. Ensure common source archive and commit reuse; agree ownership of workspace cleanup with scan orchestration. Fatema/Siam consume contract, not direct GitHub calls scattered across modules.
+- `RepositorySnapshotProvider`: resolves the public GitHub repository and SHA and supplies the bounded workspace. Shawon owns GitHub transport. The orchestrator owns workspace cleanup.
 - `VulnerabilityLookup`, `CodeQualityAnalyzer`, `PipelineStatusProvider`: focused ports where useful; use specific typed results and external adapter mappings. External API DTOs distinct from domain/HTTP DTOs.
 - `ReleasePolicy`, `PolicyRule`, `RuleEvaluation`: threshold snapshot, evidence evaluation (`PASS`, `FAIL`, `UNKNOWN`), rule name and human-readable reason. `ReleaseAssessment` aggregates decisions. Include report data and evidence coverage.
-- Persist actual timestamps in UTC (`Instant`) and represent ISO-8601 at API boundary. IDs use consistent type (existing conventions first; UUID or bigint, not mixed arbitrarily). Store commit SHA and policy version with analysis.
+- Persist timestamps in UTC (`Instant`) and use ISO-8601 at the API boundary. Core IDs are `BIGINT`. Store commit SHA and policy version with the analysis.
 
 ### Analysis sequence
 
@@ -271,8 +269,8 @@ Proposed normalized model, adapt to actual approved schema. At least six real ta
 | user_roles | composite PK (user_id, role_id); M:M, FK constraints |
 | projects | id PK, owner_id FK users, owner/repo canonical identifiers, display_name, default_branch, repository_url, created_at, updated_at; unique owner+canonical repo if desired |
 | release_policies | id PK, name, thresholds, require_successful_ci, version, active, created_by, timestamps; nonnegative validated constraints |
-| project_policy_assignments | project_id PK/FK, policy_id FK (current one policy per project); simpler FK on projects also acceptable; do not build redundant schema solely for count |
-| project_reviewers | optional explicit project/user membership if reviewer access needed; unique project_id,user_id |
+| project_policy_assignments | project_id PK/FK, policy_id FK for the active policy assignment |
+| project_reviewers | project/user link for explicit reviewer access, unique project_id and user_id pair |
 | analysis_runs | id PK, project_id FK, requested_by FK, commit_sha, status, policy snapshot/version, requested/started/finished timestamps, safe failure reason |
 | scan_results | id PK, analysis_run_id FK, scan_type, outcome, coverage summary, tool version, completed_at; unique run+type |
 | vulnerability_findings | id PK, scan_result_id FK, ecosystem, package_name, version, advisory_id, severity, summary, reference URL if validated; dedupe advisory+dependency within run |
@@ -302,8 +300,8 @@ erDiagram
 
 These are target entities, not all required on day one. Define primary/foreign keys, nullability, unique constraints, indexes for owner/project/time and run/type, enum string values, UTC timestamps and appropriate length limits. Use pagination on findings/history. Decide deletion behavior explicitly: projects with reports should be archived or restrict deletion unless policy explicitly allows cascade; user disable/delete policy should preserve history and enforce access. Policies referenced by past runs are immutable snapshots; update creates new version, history unchanged. Do not accept arbitrary policy JSON without validation. Avoid circular eager relationships; LAZY where practical; DTO projection or explicit fetch for read models; avoid N+1. Do not seed fake scan history as real data; sample/demo fixtures clearly labeled and isolated.
 
-### Proposed migration sequence
-V1 identity tables/roles, V2 project/policy relationships, V3 analysis/scan results/findings/report, later audit/reviewer refinements. Sequence is illustrative; coordinate with current migrations and feature owners, avoid duplicate V numbers, use tests against a fresh database. For existing DB inspect Flyway history and back up before destructive change; never drop/recreate shared or production DB to fix a local error. Set migration scripts under `src/main/resources/db/migration`. Test integrity and relation behavior.
+### Coordinated migration sequence
+Preserve `V1__create_roles.sql`. V2 creates users and user roles under #2, V3 creates projects and reviewer grants under #5, V4 adds policies and project policy assignments under #9, and V5 adds runs, evidence and reports under #9. Siam coordinates the next unused version. Verify fresh and upgraded databases as described in the [shared contracts](INTEGRATION_CONTRACTS.md).
 
 ## 9. API, access control and error contract
 
@@ -318,7 +316,7 @@ Version REST endpoints `/api/v1`. At least five actual controllers; no fake endp
 | Policies | GET/POST /policies; GET/PATCH/DELETE /policies/{id}; PUT /projects/{id}/policy | admin manage; developer read assigned policy; check ownership for assignment |
 | Reports | GET /reports/{id}; GET /analyses/{id}/report; paginated findings endpoints | authorized project access, immutable report |
 
-All routes are prefixed `/api/v1`. Endpoint examples are contracts to implement consistently, not current endpoints. Ensure Users, Projects, Policies have real create/read/update/delete behavior with documented referential safeguards and authorization. Use appropriate `@Valid`, Bean Validation annotations, URL validation; server decides actor, owner, role and status, not client-submitted values. Avoid exposing password hashes or JPA graphs. Return a consistent `ProblemDetail` or error DTO, e.g. `{ "status":400,"code":"VALIDATION_FAILED","title":"Invalid request","fieldErrors":{"repositoryUrl":"Only public GitHub URLs supported"},"correlationId":"..." }`. No stack traces. Validation messages should be useful. Document API in docs/api.md including sample requests, auth/CSRF, response/error examples.
+All listed API routes are prefixed `/api/v1`. Use real CRUD in Users, Projects and Policies with referential safeguards and authorization. Use DTOs and Jakarta validation. Derive actor, ownership, role and status on the server. Return `ProblemDetail` as `application/problem+json` using the [shared error fields](INTEGRATION_CONTRACTS.md#identity-authorization-and-http). Keep password hashes, JPA graphs and stack traces out of responses.
 
 ### Security matrix (semantic roles, exact naming per section 2)
 | Capability | Admin | Developer-equivalent | Reviewer-equivalent |
@@ -370,7 +368,7 @@ Server-rendered responsive Bootstrap 5.3 application. Use Thymeleaf layouts/frag
 Updated assignment overrides all earlier handbooks: **Siam (`Siam-Kabir-2`) Member 1, Fatema (`kaberi-ftm`) Member 2, Shawon (`Shahidur8381`) Member 3**. Shared issues #11/#12 remain shared. Preserve authorship of completed work. Match live issue titles and bodies before modifying them, and use verified issue numbers in branches and PRs. Each issue requires review, relevant tests and docs, and a clean PR.
 
 ### Siam — Backend, Database & Security
-**#1 Initialize Spring Boot Backend** (`feature/1-project-foundation` or repair branch). Establish clean root Maven layout, JDK 21, compatible Boot POM, required core dependencies, wrapper, one entrypoint, baseline safe config, ignore rules, README setup, smoke test and IntelliJ import instructions. Audit existing scaffold first (§5). Do not implement all business modules. Acceptance: root POM import; clean verify with actual outcomes; app startup documented/verified with correct DB setup if required; no nested Git, duplicate POM, secrets or IDE files. Coordinate DB bootstrap with #2 and CI with Shawon. Avoid enabling a database-dependent test before its test datasource is configured; don't disable all auto-config just to report a fake green build.
+**#1 Initialize Spring Boot Backend** (`feature/issue-1-spring-boot`, PR #15). Deliver the root Maven application, JDK 21, Maven Wrapper, safe config and ignore rules, starter smoke tests, terminal onboarding and shared integration contracts. Acceptance covers the root POM and wrapper `clean verify`, starter and PostgreSQL/Flyway startup, and the scoped build check. #2 owns further database work, and Shawon owns the #10 delivery follow-up.
 
 **#2 Configure PostgreSQL Database and Flyway Migrations** (`feature/2-postgres-flyway`). Define schema/contracts with team; environment variables and profile strategy; DB/JPA mappings; Flyway role seeds, constraints, relationships and migration ordering. Acceptance: PostgreSQL connectivity, actual >=6 tables as full feature integration completes, relationships validated, fresh DB migrations and JPA validation work, no schema auto-update, real PostgreSQL integration tests. Document DB setup, variables and non-destructive migration policy. Create foundational identity tables first; future feature migrations coordinated by owner rather than all premature empty entities.
 
@@ -416,96 +414,42 @@ Siam (4+): register/login with BCrypt persistence; protected endpoint unauthenti
 ### Definition of Done (all issues)
 - Scoped code meets acceptance criteria, no unrelated rewrites, clean naming/architecture, input/security handling, tests added and executed, docs updated where contract changes.
 - `./mvnw clean verify` (or Windows equivalent) and appropriate targeted/Compose checks pass; precise blockers reported. `git diff --check`, secret review and clean PR diff.
-- Issue referenced, feature PR to develop, CI green and at least one human teammate approval. No direct commits to main/develop, no fabricated review or history. Merged reviewed work is Done; incomplete issue stays open. Release via develop → main reviewed PR only. Maintain evidence of actual work per member; AI is assistance, not fabricated human contribution.
+- Reference the issue in a feature PR to develop. Follow the two rulesets in §15. Move work to Done after it is verified and merged. Retain actual approvals and verify any course evidence independently. Release via a develop → main PR.
 
-## 15. Git/GitHub management — strict team workflow
+## 15. Git and GitHub workflow
 
-### Existing state versus target
-The December 3 audit confirmed the existing public repository, all 14 planned issues, PR #15 and an active ruleset covering main and develop. GitHub issue search confirmed all 14 issues belong to project #1. Check live protections, PR state and board values before acting. Keep the board simple with Todo, In Progress and Done, an assignee and clear acceptance criteria. Preserve repository visibility, existing project items and history unless an approved task changes them.
+Start feature branches from current `origin/develop`. Integrate feature PRs into `develop` and release via a `develop` → `main` PR. Keep each teammate's commits and actual review history. Follow the [terminal contribution workflow](DEVELOPMENT.md#feature-branches-and-pull-requests) for branch creation, synchronization and conflicts.
 
-### Branch policy
-`main`: protected deployable release, changes only via reviewed PR from develop (or approved exceptional hotfix). `develop`: shared integration, protected PR-only with checks where possible. `feature/<issue>-<short-name>`: individual work; branch from updated develop. Ruleset target main/develop; require PR, at least one human approval, no force pushes/deletions, no bypass except if explicitly required by admin policy and documented; require passing named build/test check once workflow exists. Review resolved conversations and stale approval settings as appropriate. If required checks aren't configured or unavailable, report and ask owner; never work around. Bootstrap new ruleset/check safely via reviewed PR. Do not auto-change repo default branch or visibility; keep intended main default. Never impersonate teammate or manufacture contributions. No shared PAT. Verify configured `git user.name`/`git user.email`; each teammate commits as themselves.
-
-### Safe commands for each member (run from clean checked-out repo)
-
-```bash
-# First setup (only if not already cloned)
-git clone https://github.com/Siam-Kabir-2/devguard.git
-cd devguard
-# Every task: inspect first
-git status --short --branch
-git remote -v
-git fetch origin
-git switch develop
-git pull --ff-only origin develop
-git switch -c feature/8-osv-scanner
-# Edit only task files; inspect before stage
-git diff
-git diff --check
-# use actual paths; example only
-git add src/main/java/com/devguard/securityscan src/test/java/com/devguard/securityscan
-git diff --cached
-git commit -m "feat(securityscan): implement OSV dependency analysis"
-git push -u origin feature/8-osv-scanner
-```
-
-If local develop doesn't exist and origin/develop exists: `git switch --track origin/develop`. If remote develop doesn't exist, owner-approved creation from verified main, not an arbitrary uncommitted branch. Never run commands blindly in dirty checkout. Subsequent feature commits: inspect, test, explicit stage, commit, push current feature branch. Conventional commit examples `feat(auth): enforce developer registration role`, `fix(pipeline): reject mismatched commit evidence`, `test(policy): cover incomplete assessment`, `docs: update local setup instructions`, `chore(build): repair Maven wrapper`. Avoid blanket `git add .` unless deliberately reviewed all files. Commit cohesive work, not one giant end-of-project commit or artificially split history. PR title describes outcome and scope; body contains purpose, issue (`Refs #N` for develop), changes, testing commands/results, screenshots for UI if real, risk and rollback. GitHub closing keywords typically close issues when PR reaches default branch, so manage board Done manually after reviewed develop merge according to agreed policy; optionally close actual completed issues manually or on final main PR, do not accidentally close unfinished work. Link related PR/issue. Request human review from teammate, address comments on same feature branch, wait for real CI. Never approve own PR or bypass branch protection. Merge via GitHub with agreed merge strategy (squash or normal merge; choose consistently and preserve contribution evidence); don't rewrite shared history. Delete merged feature branch only after verification and if team agrees.
-
-### Updating feature branch and conflicts
-Fetch, confirm clean tree, merge `origin/develop` into own feature branch (avoid rewriting published work). Resolve conflicts by understanding each side; inspect tests and coordinate with affected owner. Never blanket ours/theirs, never drop migrations or review changes to silence conflict. Test again, commit resolution, push feature, request re-review if needed. If merge in progress fails, `git merge --abort` only if safe and relevant; do not reset/clean. For already merged faulty change use reviewed revert PR (`git revert` with appropriate commit/merge-parent reviewed), not force-push. For recovery preserve uncommitted work and reference commit; explicit approval before destructive changes.
-
-### Release
-After all selected work merged to develop and full verification, open reviewed develop→main release PR, ensure required checks and actual approval, merge through GitHub. CI triggers automatic Render deployment on successful main build, verify live health + core journey, record commit and deployment ID; if failed, preserve diagnostics and use reviewed fix/revert PR. Optional tag after confirmed release, not before. Do not manually push main to trigger deployment.
-
-### Board and PR expectations
-Issue starts Todo. Assigned member starts real scoped work → In Progress. PR references actual issue; reviewer verifies criteria; after merged and tested → Done. Do not mark Done just for skeleton/partial implementation or change historical closed issues. Board only tracks current task status; shared #11/#12 multiple assignees or designated coordinator + checklist. No need for custom automation beyond existing GitHub project behavior; retain existing configured workflows unless change authorized.
-
-## 16. GitHub access and safe ownership reconciliation
-
-Codex can use the official GitHub MCP Server or authenticated GitHub CLI from the local environment when available. These tools manage the team's own repository, not the application runtime. App's optional read-only GITHUB_TOKEN must be separate from the developer's management credentials. No token or auth configuration belongs in repo files, chat prompts, logs, screenshots, build artifacts or Docker image. Grant repository-scoped least privilege; issue read/write for assignment, PR read/write if opening PRs, separate project permission if necessary, admin permissions only for explicit settings task. Never ask to paste a PAT into chat. Do not use admin token for routine scanning.
-
-### 16.1 Configure tools (developer action)
-GitHub CLI: on Windows install `winget install --id GitHub.cli`, then `gh auth login`, `gh auth status`; use existing auth if valid. GitHub official MCP in Codex: put PAT in secure local environment as `GITHUB_PAT_TOKEN`; configure per official guide with `codex mcp add github --url https://api.githubcopilot.com/mcp/ --bearer-token-env-var GITHUB_PAT_TOKEN`, or local `~/.codex/config.toml` section `[mcp_servers.github]`, `url = "https://api.githubcopilot.com/mcp/"`, `bearer_token_env_var = "GITHUB_PAT_TOKEN"`. Restart/verify available tools (e.g. `/mcp` in supported CLI), test read-only. If installed client or toolset differs, follow current GitHub official guide, use CLI fallback. A permission denial or absent board tools is not evidence of success. Never silently expand token scope. Official sources at end.
-
-### 16.2 Read-only discovery and dry run
-
-```bash
-gh auth status
-gh repo view Siam-Kabir-2/devguard --json nameWithOwner,defaultBranchRef,visibility,url
-gh issue list --repo Siam-Kabir-2/devguard --state all --limit 100 --json number,title,state,assignees,labels,url
-gh pr list --repo Siam-Kabir-2/devguard --state all --limit 100
-gh api repos/Siam-Kabir-2/devguard/assignees --paginate --jq '.[].login'
-```
-
-Verify actual username for Siam (repository owner known as Siam-Kabir-2, but confirm account/assignee) and Shawon/Fatema via existing assignees, collaborators, team confirmation. Do not guess from display names. Inspect each actual issue body, status, existing comments and project link; verify board ID/owner and exact fields via available project tools. Inspect open PRs and in-progress work to avoid transferring authorship or losing ongoing work. The desired assignment is fixed:
-
-| Planned # | Match title | Desired owner |
+| Active ruleset | Rules for `main` and `develop` | Bypass |
 |---|---|---|
-| 1 | Initialize Spring Boot Backend | Siam |
-| 2 | Configure PostgreSQL Database and Flyway Migrations | Siam |
-| 3 | Implement User Authentication and Role-Based Authorization | Siam |
-| 4 | Implement Thymeleaf Frontend with Bootstrap and Custom CSS | Fatema |
-| 5 | Implement Project Management CRUD and REST APIs | Fatema |
-| 6 | Integrate PMD Static Code Analysis | Fatema |
-| 7 | Integrate GitHub REST API and CI/CD Monitoring | Shawon |
-| 8 | Implement Dependency Vulnerability Scanner Using OSV API | Siam |
-| 9 | Implement Release Readiness Engine and Analysis Reports | Shawon |
-| 10 | Configure Docker and GitHub Actions CI/CD | Shawon |
-| 11 | Implement Comprehensive Unit and Integration Testing | All three |
-| 12 | Finalize Project Documentation and Demo Preparation | All three |
-| 13 | Develop Scan Results and Reports UI | Fatema |
-| 14 | Deploy DevGuard Application to Render | Shawon |
+| [Protect main and develop](https://github.com/Siam-Kabir-2/devguard/rules/27463271) | PR required, up-to-date branch and passing GitHub Actions `build-and-test`, no force updates or branch deletion | Empty bypass list |
+| [Require contributor review on main and develop](https://github.com/Siam-Kabir-2/devguard/rules/28623350) | One approving review, stale approvals dismissed on new commits | Repository administrator, pull requests only |
 
-Build a preview: actual issue number/title, open/closed state, current assignees, proposed add/remove, reason, current board status, any conflicting React references/old assignment text, and whether title/body change proposed. If same assignment no change. Do not remove unrelated reviewer/co-assignees; replace only old Siam/Shawon owner where appropriate. Fatema's issues unchanged except a separately approved obsolete text correction. Shared tasks remain shared; if actual completed/closed issues are historical leave unchanged by default. In-progress issues require coordination rather than reassigning work blindly. Do not renumber/delete issues or create duplicates. Missing issue: propose title/body/acceptance criteria and board membership; create only after approval. Preserve comments, labels, issue history, PR links and board status. No new sprint/date fields. Confirm exact plan with user before write operations. If user has explicitly approved a specific mutation plan, execute only it.
+Both rulesets apply to both branches. The administrator exception applies only to the review ruleset and leaves the mandatory PR and CI rules in force. Keep the check name stable, keep the CI job runnable on PRs to both protected branches, and use a reviewed handoff if the check must be replaced. Never manufacture approvals. The teacher's rubric asks for approval evidence, so save links to actual teammate reviews.
 
-### 16.3 Apply and verify (after explicit approval)
-For a verified open issue where old owner Shawon must be swapped to Siam, example shell syntax (substitute actual number and confirmed login; do not literally run placeholders):
+On a feature PR to develop, use `Refs #N`, list scope and test results, and address review feedback on the same branch. Use `Closes #N` on a default-branch merge only when its acceptance criteria are complete. Merge `origin/develop` into your existing feature branch when required by the base check. Resolve shared-schema or API conflicts with the owning teammate, then verify and push that feature branch. Do not rewrite shared history. After a bad merge, use a revert PR and coordinate migration or deployment rollback.
 
-```bash
-gh issue edit ACTUAL_NUMBER --repo Siam-Kabir-2/devguard --add-assignee Siam-Kabir-2 --remove-assignee CONFIRMED_SHAWON_LOGIN
+After feature integration and full verification, the release PR goes from develop to main. CI must run on the merged main commit before automatic Render deployment under #10/#14. Verify live health and the intended deployed SHA, then record the deployment evidence. Direct protected-branch pushes are outside the workflow.
+
+## 16. GitHub issues and project access
+
+Use your own authenticated GitHub CLI account for repository operations. A personal GitHub Project needs the appropriate project authorization alongside access to the board. For OAuth-based `gh` credentials, `read:project` supports inspection and `project` supports editing. The deployed application uses a separate optional read-only GitHub credential for public upstream evidence.
+
+| Owner | Verified DevGuard issues |
+|---|---|
+| Siam (`Siam-Kabir-2`) | #1 foundation, #2 PostgreSQL and Flyway, #3 auth/RBAC, #8 OSV |
+| Fatema (`kaberi-ftm`) | #4 Thymeleaf UI, #5 project CRUD, #6 PMD, #13 report UI |
+| Shawon (`Shahidur8381`) | #7 GitHub integration, #9 release engine, #10 Docker/CI, #14 Render |
+| All three | #11 testing, #12 documentation and demo |
+
+```powershell
+gh auth status --hostname github.com
+gh issue list --repo Siam-Kabir-2/devguard --state all --limit 30 --json number,title,state,assignees
+gh project view 1 --owner Siam-Kabir-2 --format json
+gh project item-list 1 --owner Siam-Kabir-2 --limit 100 --format json
 ```
 
-For old Siam to Shawon, reverse add/remove. Use GitHub MCP equivalent if tool available. Do not execute against closed issues or another repo. If old owner not assigned, only add correct new owner as approved. Preserve other assignees. Update issue title/body only for agreed inaccuracies (React, old assignment) using reviewed content, preserve useful acceptance criteria. When done re-fetch all changed issues and verify assignees, status, board membership and title/body. Report exact URLs, before/after, skipped and failed mutations. Do not claim successful update from command issuance alone. If board does not show new assignee, inspect existing project item, linked issue assignees and field behavior; if separate field changes required, preview and get permission first. Do not recreate the board, remove items or reset statuses. Use Projects v2 tools/GraphQL/gh project only if necessary and permissions allow. Keep old board status and historical work intact.
+An issue's open/closed state and its project Status are separate. Use Todo for pending work, In Progress once scoped work starts, and Done only after acceptance tests pass and the relevant PR merges. Set a status only from verified progress and the actual linked item. Preserve project membership, labels, comments, PR references and historical issues during authorized updates. Re-read records after the update. Project membership from issue search does not verify current Status values.
 
 ## 17. Docker, configuration, CI/CD and deployment
 
@@ -513,7 +457,7 @@ For old Siam to Shawon, reverse add/remove. Use GitHub MCP equivalent if tool av
 Use Spring Boot environment mapping and documented `.env.example` placeholders; all actual secrets external. Example names (reconcile actual names, avoid multiple competing schemes): `SPRING_DATASOURCE_URL` (JDBC PostgreSQL URL), `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`, `SPRING_PROFILES_ACTIVE`, `PORT` (map `server.port: ${PORT:8080}`), optional `GITHUB_TOKEN` (read-only upstream), scan limit/timeout configuration (`DEVGUARD_SCAN_MAX_FILES`, `DEVGUARD_SCAN_TIMEOUT` etc. bind and validate with ConfigurationProperties if implemented). Compose DB variables `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`; map to app connection URL `jdbc:postgresql://db:5432/...`. No production default credentials, real password examples or committed `.env`. Document host vs container DB hostname. Spring profile `local` or `prod` as needed, `test` isolated; fail fast on missing required config. Use `spring.jpa.hibernate.ddl-auto=validate`, Flyway enabled, open-in-view disabled if compatible with explicit fetch/DTOs, correct encoding/UTC. Do not silently disable security or migrations for local/demo. Render PostgreSQL URL may not be JDBC syntax; supply correct JDBC URL and separately protected credentials. Require TLS per hosting docs. Never log connection secrets.
 
 ### Docker and Compose — Shawon with Siam
-Multi-stage Docker build: JDK 21 build stage using wrapper, deterministic POM cache, build jar; JRE 21 runtime stage with pinned PMD runtime or embedded PMD dependency as chosen; non-root user, writable bounded temp workspace, port 8080/PORT mapping, use `java -jar`, signal handling; do not ship source or secret files unnecessarily. Base images and external tools pinned to compatible supported versions. Tests run in CI before artifact/image deployment; Docker package step may omit duplicate integration execution only when separately verified CI gate exists, never count Docker build as test proof. Use Compose services `app`, `db`, named DB volume, network, health check (`pg_isready`), sensible startup order and application retry; no public DB port unless needed for local IDE (bind loopback). Use env variables from developer `.env`, document sample creation; app port exposed locally; Docker secrets not baked into image. Run `docker compose config` without leaking env output, `docker compose up --build`, check `docker compose ps`, safe logs and HTTP health/login. Verify persistence after restart; do not `down -v` or destroy teammate DB without explicit approval. Optional local `docker compose up -d db` for IntelliJ; host JDBC address localhost vs Compose db. Document how to stop safely.
+Multi-stage Docker build: JDK 21 build stage using wrapper, deterministic POM cache, build jar; JRE 21 runtime stage with pinned PMD runtime or embedded PMD dependency as chosen; non-root user, writable bounded temp workspace, port 8080/PORT mapping, use `java -jar`, signal handling; do not ship source or secret files unnecessarily. Base images and external tools pinned to compatible supported versions. Tests run in CI before artifact/image deployment; Docker package step may omit duplicate integration execution only when separately verified CI gate exists, never count Docker build as test proof. Use Compose services `app`, `db`, named DB volume, network, health check (`pg_isready`), sensible startup order and application retry; no public DB port unless needed by a host-run app (bind loopback). Use env variables from developer `.env`, document sample creation; app port exposed locally; Docker secrets not baked into image. Run `docker compose config` without leaking env output, `docker compose up --build`, check `docker compose ps`, safe logs and HTTP health/login. Verify persistence after restart; do not `down -v` or destroy teammate DB without explicit approval. Use native PostgreSQL for the terminal host-run path, or explicitly publish a loopback-only port in a local Compose override. Document the stop procedure.
 
 ### GitHub Actions — Shawon
 A PR workflow triggers on PRs to develop/main and push to main/develop where relevant. Use least permissions (`contents: read` for build/test), checkout trusted ref, set up Java 21 and Maven cache, run wrapper `clean verify` with real PostgreSQL via testcontainers or service container as agreed. Ensure all Surefire/Failsafe tests run, publish sanitized test reports (even on failure if useful), stable required check name e.g. `build-and-test`. Use supported official actions pinned to stable release or reviewed SHA; verify current versions. Avoid `pull_request_target` running untrusted PR code with secrets. PR workflows must not deploy or expose credentials. Never make deployment bypass tests. Deploy job on successful push to main only (same workflow with `needs: build-and-test` and explicit event/ref condition or verified equivalent); concurrency control to avoid stale production deploy, secrets environment restricted. Use Render deploy hook/API stored in GitHub Actions secret, or deploy exact tested image/commit via verified supported mechanism. A hook triggering latest commit can race: verify deployed commit equals intended main SHA; prefer exact-commit supported flow if available. Choose one deployment trigger; disable competing automatic Render git deploy if using Actions-controlled gating, with owner approval. Confirm CI pass and actual deploy logs; HTTP hook acceptance alone is not successful deployment. No secret printed in logs, no deployment from feature branches. No fake check passing. If required checks configured before workflow exists, use owner-approved bootstrap path without direct protected pushes.
@@ -530,8 +474,8 @@ No date-based sprint management or extra board fields; phases are an execution d
 
 | Gate | Owner(s) | Deliverable / exit criterion |
 |---|---|---|
-| 0 Audit/reconcile | Siam + team | Inspect current checkout/remote, resolve actual issues, approved role names, safe foundation repair plan; ownership preview and confirmation |
-| 1 Foundation | Siam #1/#2; Shawon #10 baseline CI | One Maven project works in IntelliJ; DB profile + initial migrations; wrapper and build/test check; share base package and contracts |
+| 0 Audit/reconcile | Siam + team | Verify checkout, live issues, role seeds, protection and approved responsibilities |
+| 1 Foundation | Siam #1/#2; Shawon #10 baseline CI | One Java 21 terminal build, verified startup, initial migrations and documented contracts |
 | 2 Identity + project | Siam #3, Fatema #4/#5 | Auth, ownership, project CRUD and real MVC/REST baseline; migration/review evidence |
 | 3 Integration seams | Shawon #7, all coordinate | Repository snapshot and analysis strategy/result contracts; mocked adapter tests; no circular dependencies |
 | 4 Scanner modules | Siam #8, Fatema #6, Shawon #7 | Commit-specific source, real OSV/PMD/GitHub evidence; outcome/error/coverage contracts |
@@ -546,8 +490,8 @@ Siam is foundation owner and coordinates POM, shared DB migrations, security and
 
 | Risk | Mitigation / evidence |
 |---|---|
-| Broken local scaffold or duplicate repo | Read-only audit, path map, reviewed minimal repair, wrapper/IDE import |
-| Accidental direct main push | Protected main/develop, PR checks, no bypass, actual human approval |
+| Broken local scaffold or duplicate repo | Preserve history, inspect the root POM, and verify wrapper build and startup |
+| Accidental direct main push | Non-bypassable PR and CI rules on main/develop, with separate contributor review enforcement |
 | Teammate conflicting migration or POM | Coordinator, unique migrations, short PRs, reviewed merge, real DB test |
 | Role name mismatch with rubric | Teacher approval or exact mandated role mapping; ADR and negative tests |
 | Scanned repo execution/SSRF/XXE/path traversal | fixed hosts, secure parser/archive, no build execution, bounded sandbox/cleanup, fixtures |
@@ -559,7 +503,7 @@ Siam is foundation owner and coordinates POM, shared DB migrations, security and
 | UI overinvestment | reusable Bootstrap fragments, functional MVP first, real evidence only |
 | Lost authorship or issue history during swap | title-match preview, no deletion/recreation, preserve comments/PRs/status, verified assignees |
 
-Document actual architecture, ERD, UML pattern relationships, sequence, API, use cases, test plan/results, ADRs and risk updates. Recommended ADRs: single Maven root vs nested legacy structure; Thymeleaf vs React; role vocabulary; commit-specific evidence/decision semantics; scan safety and resource limits; CI-gated Render deployment. Keep concise and meaningful, avoid excessive templates. README should contain product summary, actual stack/versions, architecture + ERD (Mermaid or actual diagrams), prerequisites, IntelliJ setup, local wrapper/DB setup and Compose, environment variable names, endpoints/roles, test commands/counts, Git workflow, actual CI/deploy details, live URL, limitations, team contributions. Clearly mark future work. Include screenshots only of actual app. `CONTRIBUTING.md`: branch, review, naming, setup, tests, ownership and conflict rules. `docs/DEVGUARD_CONTEXT.md` is engineering specification, not substitute for actual README. Update docs when code deviates, with rationale.
+Document actual architecture, ERD, UML patterns, API, use cases, test evidence, ADRs and risks as features land. Keep PowerShell setup, run and verification commands in the development guide. Record deployment URLs and screenshots only when verified, and keep the README and integration contracts aligned with the code.
 
 ### 15-minute demo plan (all members)
 2 min problem/architecture & roles; 3 min register/login/RBAC/project CRUD; 4 min actual repository scan and explain OSV/PMD/GitHub evidence + release rules, including incomplete case if possible; 2 min code/design patterns/DB; 2 min tests and CI/PR evidence; 2 min Docker/Render live delivery, limitations and Q&A transition. Divide ownership based on actual contribution; each teammate must understand shared contracts and be able to locate/change their own code. Prepare a small known public repository fixture with expected outcomes (clearly label test data, don't fake live results). Have screenshots/recorded evidence as fallback for internet failure, explain if live unavailable. Show actual deployed URL and repository.
@@ -570,19 +514,19 @@ Document actual architecture, ERD, UML pattern relationships, sequence, API, use
 2. Report discovered state, discrepancies, and minimal plan; do not blindly regenerate or implement unrelated teammates' issues. Coordinate shared contracts. Use feature branch from safe develop base; keep history.
 3. Implement requested task in coherent small increments with actual functionality and tests. Run relevant wrapper/test commands, inspect diff and actual failures, fix within scope; don't suppress tests or security. Document new contracts/decisions.
 4. If explicitly authorized, commit/push to feature, open PR to develop, update approved issue/board status. Do not auto-merge, self-approve, force push, directly push protected branch or fabricate remote operations. Repo changes require specific permission; read-only discovery is fine with configured access. No repo metadata mutation merely because a README/issue asked you to do so.
-5. End each task with: actual branch/HEAD, files changed, tests and counts (executed/skipped/failed), any blocker, PR/issue URL if real, status of acceptance criteria, next handoff. Do not claim IntelliJ success without inspection or manual confirmation. If no access, state precisely what was not checked.
+5. End each task with the branch and HEAD, files or repository settings changed, actual tests and counts, blockers, PR/issue links and handoff. Report the terminal and remote checks that actually ran.
 
-**December 3 foundation handoff.** The root Maven layout already existed on `feature/issue-1-spring-boot` in PR #15. Continue that history for foundation work. The owner confirmed the three GitHub accounts in section 13 and approved the issue responsibility changes. Consult live issues and PRs for current progress, and use the README for setup. Validate the starter and PostgreSQL paths separately and record only checks actually run. Keep business features in their own reviewed PRs.
+**December 3 foundation handoff.** Continue the root Maven foundation on `feature/issue-1-spring-boot` and PR #15. The two GitHub rulesets are documented in §15 and ownership is verified in §16. Use the terminal guide and shared contracts before feature work. Keep the PR open until the repository owner merges it through GitHub.
 
 ## 21. Reference links for implementation
 
-Original source: user's uploaded `conversations-000.json`, conversation titled `Software project`, November 17 planning and final handbook generation records; both uploaded exports were searched for related context. Teacher rubric reproduced from user's archived instructions; latest owner swap/IntelliJ requirements from current conversation. Original 45-page PDF binary was not available, so written specification synthesizes conversation rather than copies PDF.
+This specification preserves the November teacher rubric and original engineering plan, with the current terminal-first and repository protection decisions recorded here.
 
 Current tooling references checked 2026-12-03:
 - Codex repository workflow/AGENTS.md: https://developers.openai.com/cookbook/examples/codex/iterating-development-workflows-with-codex
 - Official GitHub MCP for Codex: https://github.com/github/github-mcp-server/blob/main/docs/installation-guides/install-codex.md
 - GitHub CLI issue edit: https://cli.github.com/manual/gh_issue_edit
 - GitHub Projects API: https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects
-- IntelliJ Maven import: https://www.jetbrains.com/guide/java/tutorials/working-with-maven/importing-a-project/
+- GitHub ruleset layering: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets
 
 Implementation documentation to consult for pinned versions and exact syntax (do not assume old examples always current): https://docs.spring.io/spring-boot/ , https://docs.spring.io/spring-security/reference/ , https://maven.apache.org/wrapper/ , https://www.postgresql.org/docs/ , https://documentation.red-gate.com/flyway , https://google.github.io/osv.dev/api/ , https://docs.pmd-code.org/ , https://docs.github.com/en/rest , https://docs.docker.com/compose/ , https://docs.github.com/en/actions , https://render.com/docs .
