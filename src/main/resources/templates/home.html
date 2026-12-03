@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: page('Overview', ~{::main})}">
+<body>
+    <main id="main-content" class="workspace" tabindex="-1">
+        <header class="overview-banner">
+            <h1>Release overview</h1>
+            <p>Review dependency advisories, code quality, and build results for the same commit.</p>
+            <a class="btn btn-light overview-action" href="#projects">View projects <span aria-hidden="true">↓</span></a>
+        </header>
+
+        <section class="workspace-section" aria-labelledby="evidence-heading">
+            <h2 id="evidence-heading">What goes into a release decision</h2>
+            <div class="row row-cols-1 row-cols-md-3 g-3">
+                <div class="col">
+                    <article class="evidence-card h-100">
+                        <h3>Dependency advisories</h3>
+                        <p>OSV checks known vulnerabilities in supported Maven dependencies.</p>
+                    </article>
+                </div>
+                <div class="col">
+                    <article class="evidence-card h-100">
+                        <h3>Java code quality</h3>
+                        <p>PMD reports findings from Java source analysis.</p>
+                    </article>
+                </div>
+                <div class="col">
+                    <article class="evidence-card h-100">
+                        <h3>Build results</h3>
+                        <p>GitHub Actions provides workflow results for the commit under review.</p>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <div class="row row-cols-1 row-cols-lg-3 g-3 workspace-section">
+            <div class="col">
+                <section id="projects" class="workspace-panel h-100" aria-labelledby="projects-heading">
+                    <h2 id="projects-heading">Projects</h2>
+                    <p>No repositories connected.</p>
+                </section>
+            </div>
+            <div class="col">
+                <section id="reports" class="workspace-panel h-100" aria-labelledby="reports-heading">
+                    <h2 id="reports-heading">Scan reports</h2>
+                    <p>No scans to review.</p>
+                </section>
+            </div>
+            <div class="col">
+                <section id="policies" class="workspace-panel h-100" aria-labelledby="policies-heading">
+                    <h2 id="policies-heading">Release policies</h2>
+                    <p>No release policies configured.</p>
+                </section>
+            </div>
+        </div>
+    </main>
+</body>
+</html>

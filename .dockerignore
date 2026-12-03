@@ -1,0 +1,11 @@
+.git
+**/.env
+**/.env.*
+!**/.env.example
+**/.idea
+**/*.iml
+**/*.ipr
+**/*.iws
+out
+target
+**/*.log
