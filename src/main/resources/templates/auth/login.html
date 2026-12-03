@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: page('Sign in', ~{::main})}">
+<body>
+    <main id="main-content" class="workspace auth-wrap" tabindex="-1">
+        <section class="auth-card" aria-labelledby="signin-heading">
+            <h1 id="signin-heading">Sign in</h1>
+            <p class="auth-lede">Use your DevGuard account to manage projects and review reports.</p>
+
+            <div class="alert alert-danger" role="alert" th:if="${param.error}">Email or password is incorrect.</div>
+            <div class="alert alert-success" role="status" th:if="${param.logout}">You have signed out.</div>
+
+            <form th:action="@{/login}" method="post" class="needs-validation" novalidate>
+                <div class="mb-3">
+                    <label class="form-label" for="username">Email</label>
+                    <input class="form-control" id="username" name="username" type="email"
+                           autocomplete="username" required autofocus>
+                    <div class="invalid-feedback">Enter your email address.</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="password">Password</label>
+                    <input class="form-control" id="password" name="password" type="password"
+                           autocomplete="current-password" required>
+                    <div class="invalid-feedback">Enter your password.</div>
+                </div>
+                <button class="btn btn-primary w-100" type="submit">Sign in</button>
+            </form>
+            <p class="auth-switch">New to DevGuard? <a th:href="@{/register}">Create an account</a></p>
+        </section>
+    </main>
+</body>
+</html>
