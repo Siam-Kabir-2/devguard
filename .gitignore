@@ -24,7 +24,9 @@ hs_err_pid*
 replay_pid*
 
 # Local environment settings
-/.env
+.env
+.env.*
+!.env.example
 
 # Maven and Spring Initializr
 /HELP.md
@@ -42,6 +44,7 @@ replay_pid*
 
 # IntelliJ IDEA
 .idea/
+/out/
 *.iws
 *.iml
 *.ipr
