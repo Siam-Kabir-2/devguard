@@ -25,3 +25,36 @@ replay_pid*
 
 # Local environment settings
 /.env
+
+# Maven and Spring Initializr
+/HELP.md
+/target/
+/.mvn/wrapper/maven-wrapper.jar
+
+# Eclipse and Spring Tools
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings/
+.springBeans
+.sts4-cache/
+
+# IntelliJ IDEA
+.idea/
+*.iws
+*.iml
+*.ipr
+
+# NetBeans
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+# VS Code
+.vscode/
