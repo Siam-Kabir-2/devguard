@@ -1,0 +1,230 @@
+:root {
+    --dg-canvas: #f5f7fa;
+    --dg-surface: #fff;
+    --dg-ink: #141f35;
+    --dg-muted: #45566f;
+    --dg-line: #dce4ed;
+    --dg-accent: #006c63;
+    --dg-highlight: #d9f4ed;
+}
+
+body {
+    min-width: 0;
+    background: var(--dg-canvas);
+    color: var(--dg-ink);
+}
+
+a:focus-visible {
+    outline: 3px solid #1a8e7e;
+    outline-offset: 3px;
+}
+
+.skip-link {
+    position: fixed;
+    z-index: 1;
+    top: .75rem;
+    left: .75rem;
+    padding: .75rem 1rem;
+    transform: translateY(calc(-100% - 1rem));
+    background: var(--dg-surface);
+    color: var(--dg-ink);
+}
+
+.skip-link:focus {
+    transform: none;
+}
+
+.app-shell {
+    display: grid;
+    grid-template-columns: minmax(11rem, 14rem) minmax(0, 1fr);
+    min-height: 100vh;
+}
+
+.app-sidebar {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+    height: 100vh;
+    padding: 1.5rem 1rem;
+    overflow-y: auto;
+    border-right: 1px solid var(--dg-line);
+    background: var(--dg-surface);
+}
+
+.app-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: .625rem;
+    align-self: flex-start;
+    padding-inline: .375rem;
+    color: var(--dg-ink);
+    font-size: 1.125rem;
+    font-weight: 750;
+    text-decoration: none;
+}
+
+.app-mark {
+    display: grid;
+    width: 2.125rem;
+    aspect-ratio: 1;
+    place-items: center;
+    border-radius: .65rem;
+    background: var(--dg-ink);
+    color: #baf5e5;
+    font-weight: 800;
+}
+
+.app-nav {
+    display: grid;
+    gap: .25rem;
+}
+
+.app-nav a,
+.app-health {
+    padding: .65rem .75rem;
+    border-radius: .5rem;
+    color: var(--dg-muted);
+    font-size: .9rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.app-nav a:hover,
+.app-health:hover {
+    background: var(--dg-canvas);
+    color: var(--dg-ink);
+}
+
+.app-nav a[aria-current="page"] {
+    background: var(--dg-highlight);
+    color: var(--dg-accent);
+}
+
+.app-health {
+    margin-top: auto;
+    border: 1px solid var(--dg-line);
+}
+
+.workspace {
+    width: min(100%, 76rem);
+    padding: clamp(1rem, 4vw, 3.5rem);
+    margin-inline: auto;
+}
+
+.overview-banner {
+    padding: clamp(1.5rem, 4.5vw, 3.5rem);
+    border-radius: 1rem;
+    background-color: #163a47;
+    background-image: linear-gradient(115deg, #15243a, #164b50);
+    color: #fff;
+}
+
+.overview-banner h1 {
+    margin-bottom: .5rem;
+    font-size: clamp(1.9rem, 4vw, 3.25rem);
+    font-weight: 750;
+    letter-spacing: -.045em;
+    overflow-wrap: anywhere;
+}
+
+.overview-banner p {
+    max-width: 46ch;
+    margin-bottom: 1.4rem;
+    color: #d8e7ee;
+}
+
+.overview-action {
+    display: inline-flex;
+    gap: .75rem;
+    color: #163a47;
+    font-weight: 700;
+}
+
+.workspace-section {
+    margin-top: 2rem;
+}
+
+.workspace-section h2 {
+    margin-bottom: .875rem;
+    font-size: 1.125rem;
+    font-weight: 750;
+}
+
+.evidence-card,
+.workspace-panel {
+    padding: 1.05rem 1.15rem;
+    border: 1px solid var(--dg-line);
+    border-radius: .75rem;
+    background: var(--dg-surface);
+}
+
+.evidence-card {
+    border-top: 3px solid #78b9ad;
+}
+
+.evidence-card h3,
+.workspace-panel h2 {
+    margin-bottom: .35rem;
+    font-size: .95rem;
+    font-weight: 750;
+}
+
+.evidence-card p,
+.workspace-panel p {
+    margin-bottom: 0;
+    color: var(--dg-muted);
+    font-size: .9rem;
+    line-height: 1.55;
+}
+
+.workspace-panel {
+    scroll-margin-top: 1rem;
+}
+
+.workspace-panel:target {
+    border-color: var(--dg-accent);
+    box-shadow: 0 0 0 1px var(--dg-accent);
+}
+
+@media (max-width: 991.98px) {
+    .app-shell {
+        grid-template-columns: minmax(0, 1fr);
+        min-height: auto;
+    }
+
+    .app-sidebar {
+        position: static;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: .65rem;
+        height: auto;
+        padding: .85rem 1rem;
+        border-right: 0;
+        border-bottom: 1px solid var(--dg-line);
+    }
+
+    .app-nav {
+        grid-area: 2 / 1 / 3 / -1;
+        display: flex;
+        flex-wrap: wrap;
+    }
+
+    .app-nav a,
+    .app-health {
+        padding: .55rem .625rem;
+    }
+
+    .app-health {
+        margin-top: 0;
+    }
+}
+
+@media (max-width: 479.98px) {
+    .app-nav {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

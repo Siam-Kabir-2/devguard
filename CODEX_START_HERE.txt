@@ -1,0 +1,5 @@
+Read AGENTS.md and docs/DEVGUARD_CONTEXT.md in full before working on DevGuard. The V4.0 context supersedes earlier plans. Siam owns the foundation, PostgreSQL/Flyway, authentication and OSV. Fatema owns Thymeleaf UI, project CRUD, PMD and report UI. Shawon owns GitHub integration, the release engine, Docker/CI and Render. Testing and documentation are shared. Verify live issue numbers by title and scope.
+
+Use the existing Git checkout, Codex and PowerShell. Open the repository root in Codex and use JDK 21 and the Maven Wrapper from the terminal. README.md links to terminal onboarding and shared integration contracts. IntelliJ IDEA and VS Code are optional. Preserve existing code, branch history and teammate work.
+
+Choose one approved issue and begin with a clean feature branch from origin/develop, or continue its existing PR branch. Run .\mvnw.cmd clean verify. Pull requests and green build-and-test are mandatory on main and develop. Contributors need one teammate approval. A repository administrator may use the PR-only review exception. Preserve uncommitted work and issue history, and verify shared contracts before feature development.
