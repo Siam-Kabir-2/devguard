@@ -47,3 +47,20 @@ jobs:
         run: |
           ./mvnw --batch-mode --no-transfer-progress clean verify
           test -s target/failsafe-reports/failsafe-summary.xml
+      - name: Require database and authentication suites
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          reports = Path("target/failsafe-reports")
+          for suite in ("IdentityDatabaseIT", "AuthenticationFlowIT"):
+              report = reports / f"TEST-com.devguard.user.{suite}.xml"
+              if not report.is_file():
+                  raise SystemExit(f"Missing required test report: {suite}")
+              counts = ElementTree.parse(report).getroot().attrib
+              total, skipped = int(counts["tests"]), int(counts["skipped"])
+              if total == 0 or skipped:
+                  raise SystemExit(f"{suite}: {total} tests, {skipped} skipped")
+              print(f"{suite}: {total} tests executed, {skipped} skipped")
+          PY
