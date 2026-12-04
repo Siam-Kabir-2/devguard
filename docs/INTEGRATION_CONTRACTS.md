@@ -1,6 +1,6 @@
 # DevGuard shared integration contracts
 
-These are the V4.0 agreements for feature work after the foundation merges. The current application provides the overview, health endpoint, starter profile and the first Flyway migration. Implement the contracts in the owning issue and introduce interfaces, DTOs and tables when their first caller or consumer needs them.
+These are the V4.0 agreements for feature work after the foundation merges. The application provides the overview, health endpoint, starter profile, and Flyway migrations for identity and projects. Implement the remaining contracts in the owning issue and introduce interfaces, DTOs and tables when their first caller or consumer needs them.
 
 ## Module ownership
 
@@ -27,18 +27,22 @@ Use PostgreSQL and Flyway with Hibernate schema validation. Use generated `BIGIN
 
 | Table or group | Relationships and constraints |
 |---|---|
-| `roles`, `users`, `user_roles` | V1 already stores unique role `code`. Users have a unique normalized email, BCrypt hash and enabled flag. `user_roles` joins users and roles many-to-many with a composite key. |
+| `roles`, `users`, `user_roles` | V1 seeds the unique role `code`. V2 stores a unique lowercase email without whitespace, an encoded password hash, an enabled flag, an optional display name, and UTC instants. `user_roles` joins users and roles many-to-many with a composite key and an index for role lookups. |
 | `projects`, `project_reviewers` | A user owns many projects. Each project stores canonical GitHub owner/name and display metadata. A unique owner/canonical-repository pair prevents duplicates. A project and reviewer can be linked once. |
 | `release_policies`, `project_policy_assignments` | Policies have explicit versions and validated thresholds. One active assignment per project references a policy. Each analysis captures the policy version and inputs when queued. |
 | `analysis_runs`, `scan_results` | A project has many runs. Each run records requestor, status, commit SHA after resolution and timestamps. At most one active run per project, and one result per supported scan type per run. |
 | `vulnerability_findings`, `quality_findings`, `pipeline_runs` | A scan result owns findings or workflow evidence. Store normalized evidence and a relative source path where relevant. |
 | `release_reports`, `audit_events` | One immutable report per completed assessment. Audit events record actor, time, relevant IDs and safe details when implemented. |
 
-Siam coordinates a single migration sequence under `src/main/resources/db/migration/`. Preserve `V1__create_roles.sql`. The next agreed milestones are V2 for users and user roles under #2, V3 for projects and reviewer grants under #5, V4 for policies and assignments under #9, and V5 for runs, evidence and reports under #9. Confirm the next unused number with Siam and recheck `develop` before pushing a migration. Append a migration to change an applied schema. Test on an empty isolated database and, for additive changes, on a database already at the previous migration. Coordinate any destructive change and backup separately. Project deletion returns a conflict when it would destroy analysis history.
+Siam coordinates a single migration sequence under `src/main/resources/db/migration/`. V1 seeds roles, V2 adds users and their role grants under #2, and V3 adds projects and reviewer grants under #5. V3's foreign keys reference the identity rows from V2. Shawon owns V4 for policies and assignments and V5 for runs, evidence and reports. The five application tables through V3 leave the six-table criterion in #2 pending until the next feature migration is integrated.
+
+Check Flyway history before migrating an existing environment. Preserve the checksums of applied files and confirm the next unused version with Siam. Verify a fresh isolated database and an upgrade from the prior schema using PostgreSQL and Hibernate validation. For a database at V1, Flyway can apply V2 followed by V3 in order. Investigate unexpected history before any recovery. Project archival preserves analysis history. [PostgreSQL verification](DEVELOPMENT.md#verify-with-postgresql)
 
 ## Identity, authorization and HTTP
 
 Use server-side Spring Security sessions, BCrypt and CSRF checks for state-changing requests. The existing V1 role codes are `ADMIN`, `SELLER` and `BUYER`. Spring Security uses the corresponding `ROLE_` authorities. UI and documentation may call `SELLER` a developer and `BUYER` a reviewer. Public registration creates only a `SELLER`. Administrative user operations handle role and reviewer grants. Authorization comes from the server principal and database relationships.
+
+Under #3, sign-in accepts the email field from the existing UI. Use `UserAccountRepository.lookupByEmail` for normalized lookup. The authenticated principal exposes the numeric `users.id` as its name for the existing project actor resolver. Load roles within the authentication transaction and keep password hashes inside credential checks. The application suppresses PostgreSQL exception details and Hibernate value traces so a rejected write can report the constraint without exposing its row values.
 
 - `ADMIN` manages users and policies and may access the authorized administrative scope. `SELLER` creates and manages owned projects and requests analysis for them. `BUYER` has read access to explicitly granted projects and their reports.
 - Apply project ownership and grants when resolving nested analysis, report and finding IDs. Return `404` for resources hidden from the caller and `403` for disallowed operations on visible resources.
