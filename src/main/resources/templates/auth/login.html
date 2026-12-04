@@ -9,6 +9,7 @@
 
             <div class="alert alert-danger" role="alert" th:if="${param.error}">Email or password is incorrect.</div>
             <div class="alert alert-success" role="status" th:if="${param.logout}">You have signed out.</div>
+            <div class="alert alert-success" role="status" th:if="${param.registered}">Account created. Sign in to continue.</div>
 
             <form th:action="@{/login}" method="post" class="needs-validation" novalidate>
                 <div class="mb-3">

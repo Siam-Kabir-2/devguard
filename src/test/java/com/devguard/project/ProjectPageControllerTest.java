@@ -17,6 +17,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.devguard.user.RoleRepository;
+import com.devguard.user.UserAccountRepository;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,6 +42,12 @@ class ProjectPageControllerTest {
 
 	@MockitoBean
 	private ProjectService service;
+
+	@MockitoBean
+	private UserAccountRepository users;
+
+	@MockitoBean
+	private RoleRepository roles;
 
 	@Test
 	void listShowsProjectsWithEditLinkForOwner() throws Exception {
