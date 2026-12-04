@@ -186,7 +186,7 @@ class PmdCodeQualityProviderTest {
 	}
 
 	@Test
-	void slowRunsTimeOutAndTheWorkerIsReplaced() throws IOException {
+	void slowRunsTimeOutAndCapacityIsRecoveredWhenTheWorkerExits() throws IOException {
 		write("A.java", "class A {}");
 		AtomicInteger calls = new AtomicInteger();
 		PmdRunner runner = files -> {
