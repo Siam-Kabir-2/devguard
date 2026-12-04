@@ -193,18 +193,18 @@ class ProjectServiceTest {
 		Page<Project> result = service.list(ADMIN, "  SHOP ", false, 0, 10);
 
 		assertThat(result.getTotalElements()).isEqualTo(1);
-		verify(projects, never()).searchVisibleTo(any(), anyBoolean(), any(), any());
+		verify(projects, never()).searchVisibleTo(any(), anyBoolean(), anyBoolean(), any(), any());
 	}
 
 	@Test
 	void sellerListIsLimitedToVisibleProjectsAndPageSizeIsCapped() {
-		given(projects.searchVisibleTo(eq(7L), eq(false), eq("%ab%"), any(Pageable.class)))
+		given(projects.searchVisibleTo(eq(7L), eq(true), eq(false), eq("%ab%"), any(Pageable.class)))
 			.willReturn(new PageImpl<>(List.of()));
 
 		service.list(SELLER, "a%b_", false, -3, 500);
 
 		ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
-		verify(projects).searchVisibleTo(eq(7L), eq(false), eq("%ab%"), pageable.capture());
+		verify(projects).searchVisibleTo(eq(7L), eq(true), eq(false), eq("%ab%"), pageable.capture());
 		assertThat(pageable.getValue().getPageSize()).isEqualTo(ProjectService.MAX_PAGE_SIZE);
 		assertThat(pageable.getValue().getPageNumber()).isZero();
 	}

@@ -7,8 +7,7 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
 /**
- * Renders the sign-in and registration pages only. Credential checking, account creation and
- * logout are handled by Spring Security and the authentication feature (#3).
+ * Renders the sign-in and registration pages, including the database-free starter preview.
  */
 @Controller
 public class AuthPageController {

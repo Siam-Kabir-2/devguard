@@ -2,6 +2,8 @@
 
 Use Codex, PowerShell, JDK 21, the Maven Wrapper, Git and GitHub CLI. PostgreSQL is required for the default application profile and database integration tests. Docker Compose is an alternative runtime and remains a course delivery requirement.
 
+See [Authentication and account administration](AUTHENTICATION.md) for browser and API flows, first-admin provisioning, and the HTTPS session setting.
+
 ## Clone and configure the tools
 
 Run the clone commands on your first setup. In an existing clone, change to its root and check the remote before editing.
@@ -119,7 +121,7 @@ try {
 }
 ```
 
-Failsafe executes the PostgreSQL `*IT` suite during `verify` and fails when the test database is unavailable. The suite checks a fresh database, the V1 upgrade and restart, identity persistence, and the project ownership and reviewer foreign keys. Check `target/surefire-reports/` for the existing suite and `target/failsafe-reports/` for database results. The required `build-and-test` job uses a disposable PostgreSQL service on the runner's loopback interface and requires the Failsafe summary.
+Failsafe executes the PostgreSQL `*IT` suites during `verify` and fails when the test database is unavailable. The suites cover migrations, identity persistence, project relationships, real HTTP authentication flows, and concurrent account writes. Check `target/surefire-reports/` and `target/failsafe-reports/` for results. The required `build-and-test` job uses a disposable PostgreSQL service on loopback and checks that both suites executed with zero skips.
 
 ## Feature branches and pull requests
 
