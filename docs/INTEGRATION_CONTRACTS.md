@@ -40,9 +40,9 @@ Check Flyway history before migrating an existing environment. Preserve the chec
 
 ## Identity, authorization and HTTP
 
-Use server-side Spring Security sessions, BCrypt and CSRF checks for state-changing requests. The existing V1 role codes are `ADMIN`, `SELLER` and `BUYER`. Spring Security uses the corresponding `ROLE_` authorities. UI and documentation may call `SELLER` a developer and `BUYER` a reviewer. Public registration creates only a `SELLER`. Administrative user operations handle role and reviewer grants. Authorization comes from the server principal and database relationships.
+Use server-side Spring Security sessions, BCrypt and CSRF checks for state-changing requests. The existing V1 role codes are `ADMIN`, `SELLER` and `BUYER`. Spring Security uses the corresponding `ROLE_` authorities. UI and documentation may call `SELLER` a developer and `BUYER` a reviewer. Public registration creates only a `SELLER`. Account administration handles role grants. Project administration handles reviewer grants. Authorization comes from the server principal and database relationships.
 
-Under #3, sign-in accepts the email field from the existing UI. Use `UserAccountRepository.lookupByEmail` for normalized lookup. The authenticated principal exposes the numeric `users.id` as its name for the existing project actor resolver. Load roles within the authentication transaction and keep password hashes inside credential checks. The application suppresses PostgreSQL exception details and Hibernate value traces so a rejected write can report the constraint without exposing its row values.
+Sign-in accepts the email field from the existing UI and uses `UserAccountRepository.lookupByEmail` for normalized lookup. The authenticated principal exposes the numeric `users.id` as its name for the existing project actor resolver. The session contains only the account ID, authorities and revision. Current enabled status, roles and revision are checked before serving session-authenticated requests. The application suppresses PostgreSQL exception details and Hibernate value traces so a rejected write can report the constraint without exposing its row values. [Authentication and account administration](AUTHENTICATION.md)
 
 - `ADMIN` manages users and policies and may access the authorized administrative scope. `SELLER` creates and manages owned projects and requests analysis for them. `BUYER` has read access to explicitly granted projects and their reports.
 - Apply project ownership and grants when resolving nested analysis, report and finding IDs. Return `404` for resources hidden from the caller and `403` for disallowed operations on visible resources.
@@ -53,6 +53,7 @@ Use immutable request/response DTOs with Jakarta validation at the HTTP boundary
 
 | HTTP response | Shared fields |
 |---|---|
+| Current identity | `userId`, `authorities` |
 | Project summary | `id`, `displayName`, canonical `repositoryUrl`, `ownerId` |
 | Analysis status | `id`, `projectId`, `status`, `commitSha` once resolved, `requestedAt`, and applicable `startedAt`, `finishedAt` and `failureCode` |
 | Published report | `id`, `analysisId`, `projectId`, `decision`, `commitSha`, `policyVersion`, `ruleResults`, `coverage` and `createdAt` |
