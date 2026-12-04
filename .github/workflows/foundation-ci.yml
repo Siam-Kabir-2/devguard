@@ -13,6 +13,21 @@ jobs:
   build-and-test:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: devguard_test
+          POSTGRES_USER: devguard_test
+          # This disposable service is reachable only on the job runner's loopback interface.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - "127.0.0.1::5432"
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U devguard_test -d devguard_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - name: Check out the project
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -26,4 +41,9 @@ jobs:
           cache: maven
           overwrite-settings: false
       - name: Verify the Maven project
-        run: ./mvnw --batch-mode --no-transfer-progress clean verify
+        env:
+          DEVGUARD_TEST_DB_URL: jdbc:postgresql://127.0.0.1:${{ job.services.postgres.ports['5432'] }}/devguard_test
+          DEVGUARD_TEST_DB_USER: devguard_test
+        run: |
+          ./mvnw --batch-mode --no-transfer-progress clean verify
+          test -s target/failsafe-reports/failsafe-summary.xml
