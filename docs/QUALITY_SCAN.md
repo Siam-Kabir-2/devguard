@@ -6,7 +6,7 @@
 
 1. `WorkspaceInspector` checks that the workspace is a real directory strictly below the allowed root, then walks it without following symbolic links and picks regular `.java` files within the limits.
 2. `EmbeddedPmdRunner` runs PMD inside the application JVM (no CLI, no process, no shell) with `rulesets/devguard/java.xml`. Rules from the analysed repository are never loaded and nothing in it is compiled or executed.
-3. `PmdCodeQualityProvider` applies a timeout, converts paths to workspace-relative form, cleans messages, sorts and bounds findings, and returns a `QualityScanResult`.
+3. `PmdCodeQualityProvider` runs PMD on a small bounded worker pool with a timeout, converts paths to workspace-relative form, cleans messages, sorts and bounds findings, and returns a `QualityScanResult`.
 
 PMD pinned in `pom.xml` as `pmd.version` (7.29.0). If that version does not resolve, use a 7.x release that exists on Maven Central; only `EmbeddedPmdRunner` touches PMD types.
 
@@ -23,6 +23,8 @@ Set with application properties or environment variables.
 | `devguard.quality.max-depth` | `DEVGUARD_QUALITY_MAX_DEPTH` | 30 |
 | `devguard.quality.timeout` | `DEVGUARD_QUALITY_TIMEOUT` | 60s |
 | `devguard.quality.max-findings` | `DEVGUARD_QUALITY_MAX_FINDINGS` | 500 |
+| `devguard.quality.worker.max-active` | `DEVGUARD_QUALITY_WORKER_MAX_ACTIVE` | 1 |
+| `devguard.quality.worker.max-pending` | `DEVGUARD_QUALITY_WORKER_MAX_PENDING` | 2 |
 
 At most 50,000 directory entries are visited. The workspace must be below the allowed root, and the root itself is rejected, so PMD never reads arbitrary local paths. The pipeline should create scan workspaces under that root.
 
@@ -35,7 +37,8 @@ At most 50,000 directory entries are visited. The workspace must be below the al
 | `UNSUPPORTED` | `QUALITY_NO_JAVA_SOURCE` | No `.java` files in the snapshot |
 | `FAILED` | `QUALITY_WORKSPACE_INVALID` | Workspace missing, not a directory, or outside the allowed root |
 | `FAILED` | `QUALITY_LIMITS_EXCEEDED` | Java files exist but none fit the limits |
-| `FAILED` | `QUALITY_TIMEOUT` | PMD exceeded the timeout; the run is abandoned |
+| `FAILED` | `QUALITY_TIMEOUT` | The scan did not finish within the timeout (queue wait plus run time); its result is discarded even if the worker finishes later |
+| `FAILED` | `QUALITY_BUSY` | All workers are occupied and the queue is full, or the service is shutting down. Nothing was run; try again later |
 | `FAILED` | `QUALITY_INTERRUPTED` | The calling thread was interrupted |
 | `FAILED` | `QUALITY_TOOL_ERROR` | PMD threw an error; the message is not returned because it may quote source |
 
@@ -57,7 +60,17 @@ Failure codes are safe to show and store. Tool output never appears in a result.
 - Map `outcome`, `findings`, `coverage`, `tool` (name, version, ruleset), `startedAt`, `finishedAt` and `failureCode` onto the shared analysis result. Persist findings in `quality_findings` outside any database transaction.
 - For the "major findings" gate count `priority <= 2` in `findings` and use `coverage.totalFindings` for the overall count. Because findings are sorted by priority, a truncated list still contains every high-priority finding unless there are more than `max-findings` of them, which already exceeds any sensible threshold.
 - Treat `PARTIAL`, `UNSUPPORTED` and `FAILED` as incomplete evidence. They must never become a green gate.
-- Run scans one at a time or with a small bound. A timed-out PMD thread cannot be force-killed, so the provider abandons it and starts a fresh worker.
+- Treat `QUALITY_BUSY` as retryable. It also appears while a timed-out scan's thread is still running, because that thread still holds a worker slot (see below).
+
+## Worker lifecycle and timeouts
+
+PMD runs on a fixed pool of daemon threads (`worker.max-active`, default 1) behind a bounded queue (`worker.max-pending`, default 2). At most `max-active + max-pending` scans exist at once; any further scan is answered immediately with `QUALITY_BUSY`. No thread or executor is ever added to make room.
+
+- **A timeout is not a stop.** Java cannot force a running thread to stop. The provider calls `interrupt()` on the worker as a request, and PMD may ignore it. A timed-out scan therefore keeps its worker slot until its thread really returns, and repeated timeouts cannot pile up background threads: the next scans wait in the bounded queue or get `QUALITY_BUSY`.
+- **No late results.** Each scan has a ticket that decides once whether its result is delivered. After a timeout the ticket is abandoned, so a result that arrives later is dropped (counted, never published) and cannot reach the same or a later caller.
+- **Queued scans** that time out are removed from the queue and free their slot at once. At shutdown, queued scans are answered with `QUALITY_BUSY` and running workers are interrupted; a worker that ignores this is logged and left to finish (its thread is a daemon).
+- **Workspaces.** The provider never deletes a workspace. After a timeout the pipeline may delete it; a still-running PMD thread then fails on missing files and its result is discarded anyway.
+- If a hard stop is ever required (for example PMD running away on hostile input), the next step would be running PMD in a separate process that can be killed. That is deliberately not done now because the file, size and time bounds above keep the risk small.
 
 ## Docker and hosting
 
