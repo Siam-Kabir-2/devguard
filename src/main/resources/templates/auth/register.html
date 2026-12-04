@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: page('Create account', ~{::main})}">
+<body>
+    <main id="main-content" class="workspace auth-wrap" tabindex="-1">
+        <section class="auth-card" aria-labelledby="register-heading">
+            <h1 id="register-heading">Create account</h1>
+            <p class="auth-lede">New accounts can add projects and request scans.</p>
+
+            <form th:action="@{/register}" th:object="${registration}" method="post" novalidate>
+                <div class="mb-3">
+                    <label class="form-label" for="email">Email</label>
+                    <input class="form-control" id="email" type="email" autocomplete="email" required
+                           th:field="*{email}" th:classappend="${#fields.hasErrors('email')} ? 'is-invalid'">
+                    <div class="invalid-feedback" th:errors="*{email}">Enter a valid email address.</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="password">Password</label>
+                    <input class="form-control" id="password" type="password" autocomplete="new-password" required
+                           aria-describedby="password-hint"
+                           th:field="*{password}" th:classappend="${#fields.hasErrors('password')} ? 'is-invalid'">
+                    <div class="invalid-feedback" th:errors="*{password}">Use 8 to 72 characters.</div>
+                    <div class="form-hint" id="password-hint">Use 8 to 72 characters.</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="confirmPassword">Repeat password</label>
+                    <input class="form-control" id="confirmPassword" type="password" autocomplete="new-password" required
+                           th:field="*{confirmPassword}"
+                           th:classappend="${#fields.hasErrors('confirmPassword') or #fields.hasErrors('passwordsMatch')} ? 'is-invalid'">
+                    <div class="invalid-feedback" th:errors="*{confirmPassword}">Repeat your password.</div>
+                    <div class="invalid-feedback" th:errors="*{passwordsMatch}">Passwords must match.</div>
+                </div>
+                <button class="btn btn-primary w-100" type="submit">Create account</button>
+            </form>
+            <p class="auth-switch">Already registered? <a th:href="@{/login}">Sign in</a></p>
+        </section>
+    </main>
+</body>
+</html>

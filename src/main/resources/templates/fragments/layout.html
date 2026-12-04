@@ -1,11 +1,18 @@
 <!doctype html>
-<html lang="en" xmlns:th="http://www.thymeleaf.org" th:fragment="page(title, content)">
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:fragment="page(title, content)">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
     <title th:text="|${title} · DevGuard|">DevGuard</title>
     <link rel="stylesheet" th:href="@{/webjars/bootstrap/5.3.8/css/bootstrap.min.css}">
     <link rel="stylesheet" th:href="@{/css/devguard.css}">
+    <link rel="stylesheet" th:href="@{/css/components.css}">
+    <script defer th:src="@{/webjars/bootstrap/5.3.8/js/bootstrap.bundle.min.js}"></script>
+    <script defer th:src="@{/js/devguard.js}"></script>
 </head>
 <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
@@ -15,13 +22,31 @@
                 <span class="app-mark" aria-hidden="true">D</span>
                 DevGuard
             </a>
-            <nav class="app-nav" aria-label="Workspace">
-                <a th:href="@{/}" th:attr="aria-current=${title == 'Overview'} ? 'page' : null">Overview</a>
-                <a th:href="@{/#projects}">Projects</a>
-                <a th:href="@{/#reports}">Scan reports</a>
-                <a th:href="@{/#policies}">Release policies</a>
-            </nav>
-            <a class="app-health" th:href="@{/actuator/health}">System health</a>
+            <button class="btn btn-outline-secondary btn-sm nav-toggle" type="button"
+                    data-bs-toggle="collapse" data-bs-target="#app-menu"
+                    aria-controls="app-menu" aria-expanded="false">
+                Menu
+            </button>
+            <div id="app-menu" class="app-menu collapse">
+                <nav class="app-nav" aria-label="Workspace">
+                    <a th:href="@{/}" th:attr="aria-current=${title == 'Overview'} ? 'page' : null">Overview</a>
+                    <a th:href="@{/dashboard}" th:attr="aria-current=${title == 'Dashboard'} ? 'page' : null">Dashboard</a>
+                    <a th:href="@{/projects}" th:attr="aria-current=${title == 'Projects'} ? 'page' : null">Projects</a>
+                    <a th:href="@{/#reports}">Scan reports</a>
+                    <a th:href="@{/#policies}">Release policies</a>
+                </nav>
+                <div class="app-account">
+                    <div sec:authorize="isAuthenticated()" class="app-account">
+                        <p class="app-user">Signed in as <span sec:authentication="name">user</span></p>
+                        <form th:action="@{/logout}" method="post">
+                            <button class="btn btn-outline-secondary btn-sm w-100" type="submit">Sign out</button>
+                        </form>
+                    </div>
+                    <a sec:authorize="!isAuthenticated()" class="btn btn-primary btn-sm w-100"
+                       th:href="@{/login}">Sign in</a>
+                </div>
+                <a class="app-health" th:href="@{/actuator/health}">System health</a>
+            </div>
         </header>
         <main th:replace="${content}"></main>
     </div>
