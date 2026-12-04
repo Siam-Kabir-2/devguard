@@ -18,14 +18,16 @@
                     <label class="form-label" for="password">Password</label>
                     <input class="form-control" id="password" type="password" autocomplete="new-password" required
                            aria-describedby="password-hint"
-                           th:field="*{password}" th:classappend="${#fields.hasErrors('password')} ? 'is-invalid'">
-                    <div class="invalid-feedback" th:errors="*{password}">Use 8 to 72 characters.</div>
-                    <div class="form-hint" id="password-hint">Use 8 to 72 characters.</div>
+                           name="password"
+                           th:classappend="${#fields.hasErrors('password') or #fields.hasErrors('passwordLengthValid')} ? 'is-invalid'">
+                    <div class="invalid-feedback" th:errors="*{password}">Choose a password.</div>
+                    <div class="invalid-feedback" th:errors="*{passwordLengthValid}">Check the password length.</div>
+                    <div class="form-hint" id="password-hint">Use at least 8 characters and no more than 72 UTF-8 bytes.</div>
                 </div>
                 <div class="mb-3">
                     <label class="form-label" for="confirmPassword">Repeat password</label>
                     <input class="form-control" id="confirmPassword" type="password" autocomplete="new-password" required
-                           th:field="*{confirmPassword}"
+                           name="confirmPassword"
                            th:classappend="${#fields.hasErrors('confirmPassword') or #fields.hasErrors('passwordsMatch')} ? 'is-invalid'">
                     <div class="invalid-feedback" th:errors="*{confirmPassword}">Repeat your password.</div>
                     <div class="invalid-feedback" th:errors="*{passwordsMatch}">Passwords must match.</div>
