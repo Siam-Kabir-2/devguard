@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: page('Dashboard', ~{::main})}">
+<body>
+    <main id="main-content" class="workspace" tabindex="-1">
+        <div th:replace="~{fragments/alerts :: flash}"></div>
+
+        <header class="page-header">
+            <div>
+                <h1>Dashboard</h1>
+                <p>Your projects, recent scans and release decisions in one place.</p>
+            </div>
+            <a class="btn btn-primary" th:href="@{/projects}">Open projects</a>
+        </header>
+
+        <div class="summary-grid">
+            <section class="panel" aria-labelledby="dash-projects">
+                <h2 id="dash-projects">Projects</h2>
+                <div class="empty-state">
+                    <h3>No project figures yet</h3>
+                    <p>Project counts appear here once project management is connected.</p>
+                </div>
+            </section>
+            <section class="panel" aria-labelledby="dash-scans">
+                <h2 id="dash-scans">Recent scans</h2>
+                <div class="empty-state">
+                    <h3>No scans to show</h3>
+                    <p>Start a scan from a project. Its status and decision will be listed here.</p>
+                </div>
+            </section>
+            <section class="panel" aria-labelledby="dash-decisions">
+                <h2 id="dash-decisions">Release decisions</h2>
+                <div class="empty-state">
+                    <h3>No decisions yet</h3>
+                    <p>Ready, not ready and incomplete results are summarised here after the first completed scan.</p>
+                </div>
+            </section>
+        </div>
+    </main>
+</body>
+</html>

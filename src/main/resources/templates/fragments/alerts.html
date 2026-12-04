@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+    <!-- Include inside <main>: <div th:replace="~{fragments/alerts :: flash}"></div>
+         Controllers set flashSuccess / flashError through RedirectAttributes. -->
+    <div th:fragment="flash" class="alert-region" aria-live="polite">
+        <div class="alert alert-success" role="status" th:if="${flashSuccess}" th:text="${flashSuccess}"></div>
+        <div class="alert alert-danger" role="alert" th:if="${flashError}" th:text="${flashError}"></div>
+    </div>
+</body>
+</html>

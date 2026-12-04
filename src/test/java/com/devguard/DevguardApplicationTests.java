@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -26,9 +27,28 @@ class DevguardApplicationTests {
 		mvc.perform(get("/"))
 			.andExpect(status().isOk())
 			.andExpect(content().string(containsString("<h1>Release overview</h1>")))
-			.andExpect(content().string(containsString("href=\"/#projects\"")))
+			.andExpect(content().string(containsString("href=\"/projects\"")))
 			.andExpect(content().string(containsString("href=\"/#reports\"")))
 			.andExpect(content().string(containsString("href=\"/#policies\"")));
+	}
+
+	@Test
+	void layoutLoadsSharedAssetsAndCollapsibleNavigation() throws Exception {
+		mvc.perform(get("/"))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("/css/components.css")))
+			.andExpect(content().string(containsString("/js/devguard.js")))
+			.andExpect(content().string(containsString("aria-controls=\"app-menu\"")))
+			.andExpect(content().string(containsString("href=\"/login\"")));
+	}
+
+	@Test
+	@WithMockUser(username = "7")
+	void layoutOffersCsrfProtectedSignOutWhenSignedIn() throws Exception {
+		mvc.perform(get("/"))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("action=\"/logout\"")))
+			.andExpect(content().string(containsString("name=\"_csrf\"")));
 	}
 
 	@Test
