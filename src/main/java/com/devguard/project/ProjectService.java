@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Project use cases shared by the web pages and the REST API.
  *
- * <p>Visibility: ADMIN sees every project, the owner sees their own, and a reviewer sees projects
+ * <p>Visibility: ADMIN sees every project, a SELLER sees owned projects, and a reviewer sees projects
  * they were granted. A project hidden from the actor is reported as not found (404); a visible
  * project the actor may not change is reported as forbidden (403). Projects are never deleted.
  * "Delete" archives them so scan history stays intact.
@@ -84,7 +84,7 @@ public class ProjectService {
 		if (actor.isAdmin()) {
 			return projects.searchAll(archived, pattern, pageable);
 		}
-		return projects.searchVisibleTo(actor.userId(), archived, pattern, pageable);
+		return projects.searchVisibleTo(actor.userId(), actor.canCreateProjects(), archived, pattern, pageable);
 	}
 
 	/** Changes the display name and/or description. A {@code null} argument leaves that field unchanged. */
@@ -153,7 +153,7 @@ public class ProjectService {
 	}
 
 	private boolean canManage(ProjectActor actor, Project project) {
-		return actor.isAdmin() || project.getOwnerId() == actor.userId();
+		return actor.isAdmin() || (actor.canCreateProjects() && project.getOwnerId() == actor.userId());
 	}
 
 	private boolean canRead(ProjectActor actor, Project project) {

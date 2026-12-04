@@ -3,7 +3,6 @@ package com.devguard.user;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.devguard.DevguardApplication;
 import com.devguard.project.Project;
 import com.devguard.project.ProjectActor;
 import com.devguard.project.ProjectService;
@@ -16,22 +15,17 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 import org.flywaydb.core.Flyway;
-import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -44,12 +38,12 @@ class IdentityDatabaseIT {
 	private static final String HASH_FIXTURE = "opaque-hash-fixture";
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
-	private PostgresSchema fresh;
+	private PostgresTestSchema fresh;
 	private ConfigurableApplicationContext app;
 
 	@BeforeAll
 	void startOnFreshDatabase() {
-		fresh = new PostgresSchema();
+		fresh = new PostgresTestSchema();
 		assertThat(fresh.appliedVersions()).isEmpty();
 		app = fresh.startApplication();
 	}
@@ -76,10 +70,9 @@ class IdentityDatabaseIT {
 
 	@Test
 	void upgradesV1AndRestartsWithoutChangingAppliedMigrations() throws IOException, InterruptedException {
-		PostgresSchema existing = new PostgresSchema();
+		PostgresTestSchema existing = new PostgresTestSchema();
 		assertThat(existing.appliedVersions()).isEmpty();
-		Flyway.configure().dataSource(existing.dataSource).defaultSchema(existing.name).createSchemas(false)
-			.target(MigrationVersion.fromVersion("1")).load().migrate();
+		existing.migrateThroughV1();
 		assertThat(existing.appliedVersions()).containsExactly("1");
 		Long existingSellerId = existing.jdbc.queryForObject("SELECT id FROM roles WHERE code = 'SELLER'", Long.class);
 		List<String> migratedVersions;
@@ -208,45 +201,4 @@ class IdentityDatabaseIT {
 		}
 	}
 
-	private static final class PostgresSchema {
-
-		private final String name = "devguard_it_" + UUID.randomUUID().toString().replace("-", "");
-		private final DriverManagerDataSource dataSource;
-		private final JdbcTemplate jdbc;
-
-		private PostgresSchema() {
-			String url = System.getenv("DEVGUARD_TEST_DB_URL");
-			String user = System.getenv("DEVGUARD_TEST_DB_USER");
-			String password = System.getenv().getOrDefault("DEVGUARD_TEST_DB_PASSWORD", "");
-			if (url == null || !url.matches("jdbc:postgresql://(?:127\\.0\\.0\\.1|localhost):[0-9]+/devguard_test")
-					|| user == null || user.isBlank()) {
-				throw new IllegalStateException("Set DEVGUARD_TEST_DB_URL and DEVGUARD_TEST_DB_USER for a disposable loopback PostgreSQL database named devguard_test.");
-			}
-			dataSource = new DriverManagerDataSource(url, user, password);
-			jdbc = new JdbcTemplate(dataSource);
-			jdbc.execute("CREATE SCHEMA " + name);
-			dataSource.setSchema(name);
-		}
-
-		List<String> appliedVersions() {
-			if (!Boolean.TRUE.equals(jdbc.queryForObject("SELECT to_regclass('flyway_schema_history') IS NOT NULL", Boolean.class))) {
-				return List.of();
-			}
-			return jdbc.queryForList("""
-					SELECT version FROM flyway_schema_history
-					WHERE version IS NOT NULL AND success ORDER BY installed_rank
-					""", String.class);
-		}
-
-		ConfigurableApplicationContext startApplication() {
-			return new SpringApplicationBuilder(DevguardApplication.class).run(
-					"--spring.profiles.active=default", "--server.address=127.0.0.1", "--server.port=0",
-					"--spring.datasource.url=" + dataSource.getUrl(),
-					"--spring.datasource.username=" + dataSource.getUsername(),
-					"--spring.datasource.password=" + dataSource.getPassword(),
-					"--spring.datasource.hikari.schema=" + name,
-					"--spring.flyway.default-schema=" + name,
-					"--spring.jpa.properties.hibernate.default_schema=" + name);
-		}
-	}
 }

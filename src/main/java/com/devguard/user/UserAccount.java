@@ -12,6 +12,7 @@ import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Objects;
@@ -78,6 +79,22 @@ public class UserAccount {
 			roles.add(role);
 			this.updatedAt = updatedAt;
 		}
+	}
+
+	void update(String displayName, Boolean enabled, Set<Role> grants, Instant now) {
+		if (displayName != null) {
+			this.displayName = displayName.isBlank() ? null : displayName.strip();
+		}
+		if (enabled != null) {
+			this.enabled = enabled;
+		}
+		if (grants != null) {
+			roles.retainAll(grants);
+			roles.addAll(grants);
+		}
+		// Preserve a strictly increasing session revision even if writes share a clock tick.
+		Instant next = now.truncatedTo(ChronoUnit.MICROS);
+		updatedAt = next.isAfter(updatedAt) ? next : updatedAt.plus(1, ChronoUnit.MICROS);
 	}
 
 	public Long getId() {
