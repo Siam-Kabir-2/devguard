@@ -84,7 +84,10 @@ public class SecurityConfig {
 			}
 			requests.requestMatchers("/api/v1/users", "/api/v1/users/**").hasRole("ADMIN")
 				.requestMatchers("/dashboard", "/projects", "/projects/**", "/analyses/**",
-						"/api/v1/auth/me", "/api/v1/projects", "/api/v1/projects/**").authenticated()
+						"/api/v1/auth/me", "/api/v1/projects", "/api/v1/projects/**",
+						"/api/v1/policies", "/api/v1/policies/**",
+						"/api/v1/analyses", "/api/v1/analyses/**",
+						"/api/v1/reports", "/api/v1/reports/**").authenticated()
 				.anyRequest().denyAll();
 		})
 			.sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)

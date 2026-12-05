@@ -15,6 +15,8 @@ public interface ReleasePolicyRepository extends JpaRepository<ReleasePolicy, Lo
 
 	Optional<ReleasePolicy> findFirstByActiveTrueOrderByIdAsc();
 
+	boolean existsByNameIgnoreCaseAndActiveTrue(String name);
+
 	@Query("SELECT COALESCE(MAX(p.version), 0) FROM ReleasePolicy p WHERE LOWER(p.name) = LOWER(:name)")
 	int findMaxVersionForName(String name);
 
