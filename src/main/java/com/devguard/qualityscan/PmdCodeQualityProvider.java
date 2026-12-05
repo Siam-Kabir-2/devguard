@@ -47,7 +47,11 @@ import org.springframework.stereotype.Service;
  * are answered at once with {@link #QUALITY_BUSY}. No thread or executor is ever added to make room,
  * so repeated timeouts cannot accumulate background workers.
  *
- * <p>The caller's timeout covers queue wait plus run time. Each scan has a ticket that decides, once,
+ * <p>Admission is checked before the workspace is inspected, so a caller that would be answered with
+ * {@link #QUALITY_BUSY} never reads the filesystem, and at most {@code maxActive + maxPending} callers
+ * inspect workspaces at the same time.
+ *
+ * <p>The caller's timeout covers queue wait plus run time (not workspace inspection). Each scan has a ticket that decides, once,
  * whether its result is delivered. After a timeout the ticket is abandoned, so a result that arrives
  * late is discarded and can never reach this or any later caller.
  *
@@ -146,69 +150,83 @@ public class PmdCodeQualityProvider implements CodeQualityProvider {
 	public QualityScanResult analyze(Path workspace) {
 		Instant started = clock.instant();
 		Duration timeout = timeouts.get();
-		WorkspaceInspection inspection;
-		try {
-			inspection = inspector.inspect(workspace);
-		}
-		catch (WorkspaceRejectedException ex) {
-			return result(QualityScanOutcome.FAILED, List.of(), QualityCoverage.empty(), started,
-					QUALITY_WORKSPACE_INVALID);
-		}
-		QualityCoverage found = new QualityCoverage(inspection.javaFilesFound(), 0, inspection.skipped(), 0, 0,
-				false);
-		if (inspection.javaFilesFound() == 0) {
-			return result(inspection.walkTruncated() ? QualityScanOutcome.PARTIAL : QualityScanOutcome.UNSUPPORTED,
-					List.of(), found, started, QUALITY_NO_JAVA_SOURCE);
-		}
-		if (inspection.files().isEmpty()) {
-			return result(QualityScanOutcome.FAILED, List.of(), found, started, QUALITY_LIMITS_EXCEEDED);
-		}
 
-		ScanJob job = new ScanJob(inspection.files());
+		// Admission comes first: without a permit nothing touches the filesystem. A scan holds its permit
+		// while the workspace is inspected, so inspection concurrency is bounded by the same limit as PMD.
 		if (!capacity.tryAcquire()) {
-			return busy(found, started);
+			return busy(QualityCoverage.empty(), started);
 		}
-		pending.incrementAndGet();
+		boolean handedToWorker = false;
 		try {
-			executor.execute(job);
-		}
-		catch (RejectedExecutionException ex) {
-			pending.decrementAndGet();
-			capacity.release();
-			return busy(found, started);
-		}
+			WorkspaceInspection inspection;
+			try {
+				inspection = inspector.inspect(workspace);
+			}
+			catch (WorkspaceRejectedException ex) {
+				return result(QualityScanOutcome.FAILED, List.of(), QualityCoverage.empty(), started,
+						QUALITY_WORKSPACE_INVALID);
+			}
+			QualityCoverage found = new QualityCoverage(inspection.javaFilesFound(), 0, inspection.skipped(), 0, 0,
+					false);
+			if (inspection.javaFilesFound() == 0) {
+				return result(
+						inspection.walkTruncated() ? QualityScanOutcome.PARTIAL : QualityScanOutcome.UNSUPPORTED,
+						List.of(), found, started, QUALITY_NO_JAVA_SOURCE);
+			}
+			if (inspection.files().isEmpty()) {
+				return result(QualityScanOutcome.FAILED, List.of(), found, started, QUALITY_LIMITS_EXCEEDED);
+			}
 
-		Outcome outcome;
-		try {
-			outcome = job.ticket.outcome.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+			ScanJob job = new ScanJob(inspection.files());
+			pending.incrementAndGet();
+			try {
+				executor.execute(job);
+			}
+			catch (RejectedExecutionException ex) {
+				pending.decrementAndGet();
+				return busy(found, started);
+			}
+			// From here on the job owns the permit: it is returned when the task exits, when a queued
+			// task is removed, or when the queue is drained at shutdown.
+			handedToWorker = true;
+
+			Outcome outcome;
+			try {
+				outcome = job.ticket.outcome.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+			}
+			catch (TimeoutException ex) {
+				outcome = abandon(job);
+				if (outcome == null) {
+					log.warn("PMD scan timed out; its worker keeps its capacity slot until the thread exits");
+					return result(QualityScanOutcome.FAILED, List.of(), found, started, QUALITY_TIMEOUT);
+				}
+			}
+			catch (InterruptedException ex) {
+				Thread.currentThread().interrupt();
+				outcome = abandon(job);
+				if (outcome == null) {
+					return result(QualityScanOutcome.FAILED, List.of(), found, started, QUALITY_INTERRUPTED);
+				}
+			}
+			catch (ExecutionException ex) {
+				return result(QualityScanOutcome.FAILED, List.of(), found, started, QUALITY_TOOL_ERROR);
+			}
+
+			if (outcome.cancelled()) {
+				return busy(found, started);
+			}
+			if (outcome.error() != null) {
+				// Tool messages can contain source text, so only the exception type is logged.
+				log.warn("PMD analysis failed: {}", outcome.error().getClass().getSimpleName());
+				return result(QualityScanOutcome.FAILED, List.of(), found, started, QUALITY_TOOL_ERROR);
+			}
+			return normalize(inspection, outcome.report(), started);
 		}
-		catch (TimeoutException ex) {
-			outcome = abandon(job);
-			if (outcome == null) {
-				log.warn("PMD scan timed out; its worker keeps its capacity slot until the thread exits");
-				return result(QualityScanOutcome.FAILED, List.of(), found, started, QUALITY_TIMEOUT);
+		finally {
+			if (!handedToWorker) {
+				capacity.release();
 			}
 		}
-		catch (InterruptedException ex) {
-			Thread.currentThread().interrupt();
-			outcome = abandon(job);
-			if (outcome == null) {
-				return result(QualityScanOutcome.FAILED, List.of(), found, started, QUALITY_INTERRUPTED);
-			}
-		}
-		catch (ExecutionException ex) {
-			return result(QualityScanOutcome.FAILED, List.of(), found, started, QUALITY_TOOL_ERROR);
-		}
-
-		if (outcome.cancelled()) {
-			return busy(found, started);
-		}
-		if (outcome.error() != null) {
-			// Tool messages can contain source text, so only the exception type is logged.
-			log.warn("PMD analysis failed: {}", outcome.error().getClass().getSimpleName());
-			return result(QualityScanOutcome.FAILED, List.of(), found, started, QUALITY_TOOL_ERROR);
-		}
-		return normalize(inspection, outcome.report(), started);
 	}
 
 	/**
