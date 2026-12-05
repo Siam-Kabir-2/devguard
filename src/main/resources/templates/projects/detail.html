@@ -45,10 +45,8 @@
 
         <section class="panel" aria-labelledby="history-heading">
             <h2 id="history-heading">Scan history</h2>
-            <div class="empty-state">
-                <h3>No scans yet</h3>
-                <p>Scans and their release decisions will be listed here once analysis is available for this project.</p>
-            </div>
+            <p class="text-muted">Release decisions and evidence for each scan of this project.</p>
+            <a class="btn btn-outline-secondary" th:href="@{/projects/{id}/analyses(id=${project.id})}">Open scan history</a>
         </section>
     </main>
 </body>
