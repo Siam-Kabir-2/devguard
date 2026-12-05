@@ -16,7 +16,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
 import com.devguard.user.RoleRepository;
 import com.devguard.user.UserAccountRepository;
 import java.util.List;
@@ -33,6 +32,12 @@ import org.springframework.test.web.servlet.MockMvc;
 
 /** Renders the real Thymeleaf templates through the real security chain; the service is mocked. */
 @SpringBootTest(properties = "spring.autoconfigure.exclude=org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration")
+@MockitoBean(types = {
+		UserAccountRepository.class,
+		RoleRepository.class,
+		ProjectRepository.class,
+		ProjectReviewerRepository.class
+})
 @AutoConfigureMockMvc
 @WithMockUser(username = "7", roles = "SELLER")
 class ProjectPageControllerTest {
@@ -42,12 +47,6 @@ class ProjectPageControllerTest {
 
 	@MockitoBean
 	private ProjectService service;
-
-	@MockitoBean
-	private UserAccountRepository users;
-
-	@MockitoBean
-	private RoleRepository roles;
 
 	@Test
 	void listShowsProjectsWithEditLinkForOwner() throws Exception {
@@ -150,7 +149,7 @@ class ProjectPageControllerTest {
 			.andExpect(status().isOk())
 			.andExpect(content().string(not(containsString("<script>alert(1)</script>"))))
 			.andExpect(content().string(containsString("&lt;script&gt;alert(1)&lt;/script&gt;")))
-			.andExpect(content().string(containsString("No scans yet")))
+			.andExpect(content().string(containsString("href=\"/projects/42/analyses\"")))
 			.andExpect(content().string(containsString("action=\"/projects/42/archive\"")));
 	}
 
