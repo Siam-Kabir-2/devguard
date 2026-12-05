@@ -67,10 +67,16 @@ Failure codes are safe to show and store. Tool output never appears in a result.
 PMD runs on a fixed pool of daemon threads (`worker.max-active`, default 1) behind a bounded queue (`worker.max-pending`, default 2). At most `max-active + max-pending` scans exist at once; any further scan is answered immediately with `QUALITY_BUSY`. No thread or executor is ever added to make room.
 
 - **A timeout is not a stop.** Java cannot force a running thread to stop. The provider calls `interrupt()` on the worker as a request, and PMD may ignore it. A timed-out scan therefore keeps its worker slot until its thread really returns, and repeated timeouts cannot pile up background threads: the next scans wait in the bounded queue or get `QUALITY_BUSY`.
+- **Admission before inspection.** A scan needs a permit before the workspace is read. A caller that would get `QUALITY_BUSY` never touches the filesystem, and at most `max-active + max-pending` callers walk workspaces at once. The permit is held during inspection, so slow inspection also counts against capacity. A workspace problem reported while the service is saturated therefore shows as `QUALITY_BUSY`, not `QUALITY_WORKSPACE_INVALID`.
 - **No late results.** Each scan has a ticket that decides once whether its result is delivered. After a timeout the ticket is abandoned, so a result that arrives later is dropped (counted, never published) and cannot reach the same or a later caller.
 - **Queued scans** that time out are removed from the queue and free their slot at once. At shutdown, queued scans are answered with `QUALITY_BUSY` and running workers are interrupted; a worker that ignores this is logged and left to finish (its thread is a daemon).
 - **Workspaces.** The provider never deletes a workspace. After a timeout the pipeline may delete it; a still-running PMD thread then fails on missing files and its result is discarded anyway.
 - If a hard stop is ever required (for example PMD running away on hostile input), the next step would be running PMD in a separate process that can be killed. That is deliberately not done now because the file, size and time bounds above keep the risk small.
+
+## Not done yet (tracked in issue #6)
+
+- Persisting `QualityScanResult` and its findings in PostgreSQL. The tables belong with the analysis migrations (#9); the provider only returns the result.
+- Showing the stored findings on the dashboard. The report page already renders them once a `ReportViewSource` supplies them.
 
 ## Docker and hosting
 
