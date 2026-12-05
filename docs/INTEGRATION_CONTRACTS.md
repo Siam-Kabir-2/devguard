@@ -86,6 +86,8 @@ Central REST advice and MVC error views convert validation, forbidden, not found
 | PMD (#6) | Analyze permitted Java files in the bounded snapshot using a pinned PMD and DevGuard ruleset. Report relative paths, rule identifiers, lines, priorities and processing failures. Empty or unsupported source and tool failures are explicit. |
 | GitHub (#7) | Use fixed GitHub upstream hosts, resolve the commit and return workflow status, conclusion, run ID and URL for the same SHA. Pending or missing workflow evidence is unknown for a required gate. |
 
+The standalone [dependency scanner](DEPENDENCY_SCANNER.md) consumes a snapshot root and full commit SHA, then returns immutable findings, coverage, outcome and safe reason codes. The analysis module will map this evidence to the shared `DEPENDENCY` strategy result once the common interfaces land. The documented handoff covers persistence and the fields needed by the report UI.
+
 Scanned repositories are input data. Validate URLs and archive paths, limit size/time/concurrency, and use trusted parsers and tooling. Keep external credentials server-side. Avoid executing input builds, repository scripts or workflow code. Mock providers in required CI.
 
 ## Work order and handoffs
