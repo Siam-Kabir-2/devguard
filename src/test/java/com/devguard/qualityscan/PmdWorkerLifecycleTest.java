@@ -114,13 +114,66 @@ class PmdWorkerLifecycleTest {
 
 	private PmdCodeQualityProvider provider(PmdRunner runner, int maxActive, int maxPending,
 			ConcurrentLinkedQueue<Duration> timeouts) {
+		return provider(runner, maxActive, maxPending, timeouts, null);
+	}
+
+	private PmdCodeQualityProvider provider(PmdRunner runner, int maxActive, int maxPending,
+			ConcurrentLinkedQueue<Duration> timeouts, CountingInspector counting) {
 		QualityProperties properties = new QualityProperties(sandbox, 100, 10_000, 1_000_000, 10, LONG, 100);
-		provider = new PmdCodeQualityProvider(new WorkspaceInspector(properties), runner, properties,
+		WorkspaceInspector inspector = counting != null ? counting : new WorkspaceInspector(properties);
+		provider = new PmdCodeQualityProvider(inspector, runner, properties,
 				new QualityWorkerLimits(maxActive, maxPending), () -> {
 					Duration next = timeouts.poll();
 					return next != null ? next : LONG;
 				}, Clock.fixed(NOW, ZoneOffset.UTC));
 		return provider;
+	}
+
+	private QualityProperties inspectorProperties() {
+		return new QualityProperties(sandbox, 100, 10_000, 1_000_000, 10, LONG, 100);
+	}
+
+	/** Real inspector that counts calls, can block inside inspection and can fail on demand. */
+	private static final class CountingInspector extends WorkspaceInspector {
+
+		final AtomicInteger calls = new AtomicInteger();
+
+		final AtomicInteger inside = new AtomicInteger();
+
+		final AtomicInteger maxInside = new AtomicInteger();
+
+		final CountDownLatch proceed;
+
+		volatile RuntimeException failure;
+
+		CountingInspector(QualityProperties properties, CountDownLatch proceed) {
+			super(properties);
+			this.proceed = proceed;
+		}
+
+		@Override
+		public WorkspaceInspection inspect(Path workspace) {
+			calls.incrementAndGet();
+			int now = inside.incrementAndGet();
+			maxInside.accumulateAndGet(now, Math::max);
+			try {
+				if (proceed != null) {
+					try {
+						proceed.await();
+					}
+					catch (InterruptedException ex) {
+						Thread.currentThread().interrupt();
+					}
+				}
+				if (failure != null) {
+					throw failure;
+				}
+				return super.inspect(workspace);
+			}
+			finally {
+				inside.decrementAndGet();
+			}
+		}
 	}
 
 	private ConcurrentLinkedQueue<Duration> timeouts(Duration... values) {
@@ -340,5 +393,94 @@ class PmdWorkerLifecycleTest {
 		assertThat(result.outcome()).isEqualTo(QualityScanOutcome.FAILED);
 		awaitCondition(() -> provider.activeWorkers() == 0, "worker to be released");
 		assertThat(provider.analyze(workspace).failureCode()).isEqualTo(PmdCodeQualityProvider.QUALITY_TOOL_ERROR);
+	}
+
+	@Test
+	void saturatedProviderAnswersBusyWithoutInspectingTheWorkspace() throws Exception {
+		ControllableRunner runner = new ControllableRunner(1, true);
+		CountingInspector inspector = new CountingInspector(inspectorProperties(), null);
+		provider(runner, 1, 0, timeouts(), inspector);
+
+		Future<QualityScanResult> running = scanInBackground();
+		await(runner.started, "worker to start");
+		assertThat(inspector.calls.get()).isEqualTo(1);
+
+		for (int i = 0; i < 30; i++) {
+			QualityScanResult busy = provider.analyze(workspace);
+			assertThat(busy.failureCode()).isEqualTo(PmdCodeQualityProvider.QUALITY_BUSY);
+		}
+
+		assertThat(inspector.calls.get()).as("no filesystem walk for rejected callers").isEqualTo(1);
+
+		runner.release.countDown();
+		assertThat(running.get(10, TimeUnit.SECONDS).outcome()).isEqualTo(QualityScanOutcome.SUCCESS);
+	}
+
+	@Test
+	void workspaceInspectionConcurrencyIsBoundedByTheAdmissionLimit() throws Exception {
+		ControllableRunner runner = new ControllableRunner(1, false);
+		runner.release.countDown();
+		CountDownLatch proceed = new CountDownLatch(1);
+		CountingInspector inspector = new CountingInspector(inspectorProperties(), proceed);
+		provider(runner, 1, 1, timeouts(), inspector);
+
+		List<Future<QualityScanResult>> futures = new java.util.ArrayList<>();
+		for (int i = 0; i < 6; i++) {
+			futures.add(scanInBackground());
+		}
+
+		// Two callers hold the two permits and are stuck inside inspection; the other four are turned away.
+		awaitCondition(() -> futures.stream().filter(Future::isDone).count() == 4, "excess callers to be rejected");
+		assertThat(inspector.calls.get()).isEqualTo(2);
+		assertThat(inspector.inside.get()).isEqualTo(2);
+
+		proceed.countDown();
+		int busy = 0;
+		int succeeded = 0;
+		for (Future<QualityScanResult> future : futures) {
+			QualityScanResult result = future.get(10, TimeUnit.SECONDS);
+			if (PmdCodeQualityProvider.QUALITY_BUSY.equals(result.failureCode())) {
+				busy++;
+			}
+			else if (result.outcome() == QualityScanOutcome.SUCCESS) {
+				succeeded++;
+			}
+		}
+
+		assertThat(busy).isEqualTo(4);
+		assertThat(succeeded).isEqualTo(2);
+		assertThat(inspector.maxInside.get()).isLessThanOrEqualTo(2);
+		assertThat(inspector.calls.get()).isEqualTo(2);
+	}
+
+	@Test
+	void earlyExitsFromInspectionReturnTheirPermit() throws Exception {
+		ControllableRunner runner = new ControllableRunner(1, false);
+		runner.release.countDown();
+		CountingInspector inspector = new CountingInspector(inspectorProperties(), null);
+		provider(runner, 1, 0, timeouts(), inspector);
+
+		inspector.failure = new WorkspaceRejectedException("rejected");
+		for (int i = 0; i < 5; i++) {
+			assertThat(provider.analyze(workspace).failureCode())
+				.isEqualTo(PmdCodeQualityProvider.QUALITY_WORKSPACE_INVALID);
+		}
+
+		inspector.failure = new IllegalStateException("unexpected inspector failure");
+		for (int i = 0; i < 5; i++) {
+			org.assertj.core.api.Assertions.assertThatThrownBy(() -> provider.analyze(workspace))
+				.isInstanceOf(IllegalStateException.class);
+		}
+
+		inspector.failure = null;
+		Files.delete(workspace.resolve("A.java"));
+		for (int i = 0; i < 5; i++) {
+			assertThat(provider.analyze(workspace).failureCode())
+				.isEqualTo(PmdCodeQualityProvider.QUALITY_NO_JAVA_SOURCE);
+		}
+
+		Files.writeString(workspace.resolve("A.java"), "class A {}");
+		assertThat(provider.analyze(workspace).outcome()).isEqualTo(QualityScanOutcome.SUCCESS);
+		assertThat(runner.starts.get()).isEqualTo(1);
 	}
 }
