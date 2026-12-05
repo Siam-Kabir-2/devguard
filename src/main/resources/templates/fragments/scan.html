@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+    <!-- Badges always carry a text label; colour is never the only signal. -->
+    <span th:fragment="status(status)" class="status-badge" th:classappend="${status.badgeClass}"
+          th:text="${status.label}">Completed</span>
+
+    <span th:fragment="decision(decision)" class="status-badge" th:classappend="${decision.badgeClass}"
+          th:text="${decision.label}">Ready</span>
+
+    <span th:fragment="gate(status)" class="status-badge" th:classappend="${status.badgeClass}"
+          th:text="${status.label}">Pass</span>
+
+    <div th:fragment="sampleBanner" class="alert alert-info sample-banner" role="note">
+        <strong>Sample data.</strong> These scans are built-in examples (fixtures profile), not real results.
+    </div>
+
+    <!-- Run-scan control. The click handler lives in analysis-status.js and sends the CSRF header. -->
+    <div th:fragment="startScan(url, label)" class="start-scan">
+        <button type="button" class="btn btn-primary" data-start-scan th:attr="data-start-url=${url}"
+                th:text="${label}">Run scan</button>
+        <p class="form-hint mb-0" data-scan-message role="alert"></p>
+    </div>
+
+    <!-- Notice for one scanner section: says what the result does and does not mean. -->
+    <div th:fragment="evidenceNotice(section, name)">
+        <div class="alert alert-warning" role="status" th:if="${section.unavailable}">
+            <strong th:text="|${name} was not evaluated.|">Scanner was not evaluated.</strong>
+            <span th:text="${section.message}">Reason</span>
+            This is not the same as zero findings.
+        </div>
+        <div class="alert alert-warning" role="status" th:if="${section.partial}">
+            <strong>Partial coverage.</strong>
+            <span th:text="${section.message}">Reason</span>
+            The findings below may be incomplete.
+        </div>
+        <p class="mb-2" th:if="${section.complete and section.total == 0}"
+           th:text="|No findings. ${name} evaluated everything it supports for this commit.|">No findings.</p>
+        <p class="text-muted small" th:if="${section.truncated}"
+           th:text="|Showing ${#lists.size(section.items)} of ${section.total} findings.|">Showing 5 of 9.</p>
+    </div>
+</body>
+</html>
