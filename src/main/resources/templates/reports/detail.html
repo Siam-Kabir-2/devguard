@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: page('Scan report', ~{::main})}">
+<body>
+    <main id="main-content" class="workspace" tabindex="-1">
+        <link rel="stylesheet" th:href="@{/css/reports.css}">
+
+        <th:block th:if="${sampleData}">
+            <div th:replace="~{fragments/scan :: sampleBanner}"></div>
+        </th:block>
+
+        <header class="page-header">
+            <div>
+                <h1>Scan report</h1>
+                <p>
+                    <a th:href="@{/projects/{id}(id=${report.projectId})}" th:text="${report.projectName}">Project</a>
+                    &middot;
+                    <a th:href="@{/projects/{id}/analyses(id=${report.projectId})}">All scans</a>
+                </p>
+            </div>
+            <div class="d-flex flex-wrap align-items-start gap-2">
+                <span th:replace="~{fragments/scan :: status(${report.status})}"></span>
+                <th:block th:if="${report.decision != null}">
+                    <span th:replace="~{fragments/scan :: decision(${report.decision})}"></span>
+                </th:block>
+                <th:block th:if="${report.canStartScan and !report.status.active}">
+                    <div th:replace="~{fragments/scan :: startScan(@{/api/v1/projects/{id}/analyses(id=${report.projectId})}, 'Run scan again')}"></div>
+                </th:block>
+            </div>
+        </header>
+
+        <!-- Queued or running: no evidence and no decision, and the page keeps itself up to date. -->
+        <section class="panel mb-3" th:if="${report.status.active}" data-analysis-status
+                 th:attr="data-status-url=@{/api/v1/analyses/{id}(id=${report.analysisId})},data-current-status=${report.status.name()}"
+                 aria-labelledby="progress-heading">
+            <h2 id="progress-heading" th:text="${report.status.name() == 'QUEUED'} ? 'Scan queued' : 'Scan running'">Scan running</h2>
+            <p class="mb-1" data-status-text role="status" aria-live="polite"
+               th:text="${report.status.name() == 'QUEUED'} ? 'The scan is queued. No decision is available yet.' : 'The scan is running. No decision is available yet.'">
+                The scan is running. No decision is available yet.</p>
+            <p class="form-hint mb-0" data-status-error role="alert"></p>
+        </section>
+
+        <div class="alert alert-danger" role="alert" th:if="${report.status.failed}">
+            <strong>The scan could not produce a reliable analysis.</strong>
+            <span th:text="${report.failureMessage}">Reason</span>
+            No release decision is available for this commit.
+        </div>
+
+        <div class="alert alert-warning" role="status" th:if="${report.status.name() == 'PARTIAL'}">
+            <strong>Some evidence is missing.</strong>
+            Check each gate and tab below before relying on this result.
+        </div>
+
+        <section class="panel mb-3" aria-labelledby="summary-heading">
+            <h2 id="summary-heading">Summary</h2>
+            <dl class="row meta-list mb-0 small">
+                <dt class="col-sm-3">Commit</dt>
+                <dd class="col-sm-9">
+                    <th:block th:if="${report.commitSha != null}">
+                        <code class="sha" th:text="${report.commitSha}" th:title="${report.commitSha}">sha</code>
+                        <a th:if="${report.commitUrl != null}" th:href="${report.commitUrl}" rel="noopener noreferrer">View on GitHub</a>
+                    </th:block>
+                    <span class="text-muted" th:if="${report.commitSha == null}">Not pinned yet</span>
+                </dd>
+                <dt class="col-sm-3">Policy</dt>
+                <dd class="col-sm-9" th:text="${report.policyLabel}">Default policy</dd>
+                <dt class="col-sm-3">Requested</dt>
+                <dd class="col-sm-9"><time th:datetime="${report.requestedAt}" th:text="${report.requestedAt}">2026-12-04T09:00:00Z</time></dd>
+                <dt class="col-sm-3">Finished</dt>
+                <dd class="col-sm-9">
+                    <time th:if="${report.finishedAt != null}" th:datetime="${report.finishedAt}" th:text="${report.finishedAt}">2026-12-04T09:02:00Z</time>
+                    <span class="text-muted" th:if="${report.finishedAt == null}">Not finished</span>
+                </dd>
+            </dl>
+        </section>
+
+        <th:block th:if="${report.status.evidenceAvailable}">
+            <section class="decision-banner" th:if="${report.decision != null}"
+                     th:classappend="|decision-${#strings.toLowerCase(report.decision.name())}|"
+                     th:attr="data-decision=${report.decision.name()}" aria-labelledby="decision-heading">
+                <h2 id="decision-heading" th:text="|Decision: ${report.decision.label}|">Decision: Ready</h2>
+                <p th:text="${report.decision.summary}">Summary</p>
+                <p th:if="${report.decision.name() == 'NOT_READY'}"
+                   th:text="|${report.failedGateCount} required gate(s) failed.|">1 required gate(s) failed.</p>
+                <p th:if="${report.decision.name() == 'INCOMPLETE'}"
+                   th:text="|${report.unknownGateCount} gate(s) are unknown.|">1 gate(s) are unknown.</p>
+                <p class="small text-muted mt-2">This applies only to the policy, evidence and commit shown. It is not a guarantee that the software is free of vulnerabilities.</p>
+            </section>
+
+            <section class="panel mb-3" aria-labelledby="gates-heading">
+                <h2 id="gates-heading">Gate results</h2>
+                <p class="text-muted mb-0" th:if="${#lists.isEmpty(report.gates)}">No gate results were recorded for this scan.</p>
+                <div class="table-responsive" th:unless="${#lists.isEmpty(report.gates)}">
+                    <table class="table data-table">
+                        <caption class="visually-hidden">Release gates and their results</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Gate</th>
+                                <th scope="col">Result</th>
+                                <th scope="col">Details</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="gate : ${report.gates}">
+                                <th scope="row" th:text="${gate.label}">Gate</th>
+                                <td><span th:replace="~{fragments/scan :: gate(${gate.status})}"></span></td>
+                                <td class="cell-wrap" th:text="${gate.reason}">Reason</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="panel" aria-labelledby="evidence-heading">
+                <h2 id="evidence-heading">Evidence</h2>
+                <ul class="nav nav-tabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" id="tab-osv" data-bs-toggle="tab" data-bs-target="#pane-osv"
+                                type="button" role="tab" aria-controls="pane-osv" aria-selected="true">
+                            Dependencies (OSV)<span class="tab-count" th:text="|(${report.vulnerabilities.countLabel})|">(0)</span>
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="tab-pmd" data-bs-toggle="tab" data-bs-target="#pane-pmd"
+                                type="button" role="tab" aria-controls="pane-pmd" aria-selected="false">
+                            Code quality (PMD)<span class="tab-count" th:text="|(${report.quality.countLabel})|">(0)</span>
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="tab-actions" data-bs-toggle="tab" data-bs-target="#pane-actions"
+                                type="button" role="tab" aria-controls="pane-actions" aria-selected="false">
+                            CI (Actions)<span class="tab-count" th:text="|(${report.workflows.countLabel})|">(0)</span>
+                        </button>
+                    </li>
+                </ul>
+                <div class="tab-content">
+                    <div class="tab-pane fade show active evidence-pane" id="pane-osv" role="tabpanel"
+                         aria-labelledby="tab-osv" tabindex="0">
+                        <div th:replace="~{fragments/scan :: evidenceNotice(${report.vulnerabilities}, 'The dependency scan')}"></div>
+                        <div class="table-responsive" th:unless="${#lists.isEmpty(report.vulnerabilities.items)}">
+                            <table class="table data-table">
+                                <caption class="visually-hidden">Known vulnerabilities in direct dependencies</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Advisory</th>
+                                        <th scope="col">Package</th>
+                                        <th scope="col">Version</th>
+                                        <th scope="col">Severity</th>
+                                        <th scope="col">Summary</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr th:each="v : ${report.vulnerabilities.items}">
+                                        <th scope="row">
+                                            <a th:if="${v.url != null}" th:href="${v.url}" rel="noopener noreferrer"
+                                               th:text="${v.advisoryId}">GHSA-0000</a>
+                                            <span th:if="${v.url == null}" th:text="${v.advisoryId}">GHSA-0000</span>
+                                        </th>
+                                        <td class="cell-wrap" th:text="${v.packageName}">group:artifact</td>
+                                        <td th:text="${v.version}">1.0.0</td>
+                                        <td th:text="${v.severity}">HIGH</td>
+                                        <td class="cell-wrap" th:text="${v.summary}">Summary</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="tab-pane fade evidence-pane" id="pane-pmd" role="tabpanel"
+                         aria-labelledby="tab-pmd" tabindex="0">
+                        <div th:replace="~{fragments/scan :: evidenceNotice(${report.quality}, 'The code quality scan')}"></div>
+                        <div class="table-responsive" th:unless="${#lists.isEmpty(report.quality.items)}">
+                            <table class="table data-table">
+                                <caption class="visually-hidden">Code quality findings</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">File</th>
+                                        <th scope="col">Line</th>
+                                        <th scope="col">Rule</th>
+                                        <th scope="col">Priority</th>
+                                        <th scope="col">Message</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr th:each="f : ${report.quality.items}">
+                                        <th scope="row" class="cell-wrap"><code th:text="${f.path}">src/Main.java</code></th>
+                                        <td th:text="${f.line}">1</td>
+                                        <td th:text="${f.ruleId}">Rule</td>
+                                        <td th:text="${f.priority}">3</td>
+                                        <td class="cell-wrap" th:text="${f.message}">Message</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="tab-pane fade evidence-pane" id="pane-actions" role="tabpanel"
+                         aria-labelledby="tab-actions" tabindex="0">
+                        <div th:replace="~{fragments/scan :: evidenceNotice(${report.workflows}, 'The CI check')}"></div>
+                        <div class="table-responsive" th:unless="${#lists.isEmpty(report.workflows.items)}">
+                            <table class="table data-table">
+                                <caption class="visually-hidden">Workflow runs for the scanned commit</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Workflow</th>
+                                        <th scope="col">Result</th>
+                                        <th scope="col">Commit</th>
+                                        <th scope="col">Finished</th>
+                                        <th scope="col">Run</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr th:each="run : ${report.workflows.items}">
+                                        <th scope="row" th:text="${run.workflowName}">CI</th>
+                                        <td th:text="${run.result}">success</td>
+                                        <td><code class="sha" th:text="${#strings.abbreviate(run.commitSha, 10)}">a1a1a1a</code></td>
+                                        <td>
+                                            <time th:if="${run.finishedAt != null}" th:datetime="${run.finishedAt}" th:text="${run.finishedAt}">2026-12-04T09:05:00Z</time>
+                                        </td>
+                                        <td>
+                                            <a th:if="${run.url != null}" th:href="${run.url}" rel="noopener noreferrer"
+                                               th:text="|#${run.runId}|">#1</a>
+                                            <span th:if="${run.url == null}" th:text="|#${run.runId}|">#1</span>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </th:block>
+
+        <script defer th:src="@{/js/analysis-status.js}"></script>
+    </main>
+</body>
+</html>
