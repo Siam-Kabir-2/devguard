@@ -1,0 +1,20 @@
+package com.devguard.reportview;
+
+import java.time.Instant;
+import java.util.Objects;
+
+/** One row in a scan list. */
+public record AnalysisSummary(long id, long projectId, String projectName, ScanStatus status, Decision decision,
+		String commitSha, Instant requestedAt, Instant finishedAt) {
+
+	public AnalysisSummary {
+		Objects.requireNonNull(status, "status");
+		projectName = projectName == null ? "" : projectName;
+		commitSha = SafeLinks.isSha(commitSha) ? commitSha : null;
+		decision = Decision.forSummary(status, decision);
+	}
+
+	public String getShortSha() {
+		return commitSha == null ? null : commitSha.substring(0, 7);
+	}
+}
