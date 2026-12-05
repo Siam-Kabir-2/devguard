@@ -15,6 +15,7 @@
 	<description>Release readiness assessment for Java and Maven projects</description>
 	<properties>
 		<java.version>21</java.version>
+		<pmd.version>7.29.0</pmd.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -64,6 +65,11 @@
 			<version>1.5.1</version>
 		</dependency>
 
+		<dependency>
+			<groupId>net.sourceforge.pmd</groupId>
+			<artifactId>pmd-java</artifactId>
+			<version>${pmd.version}</version>
+		</dependency>
 		<dependency>
 			<groupId>org.postgresql</groupId>
 			<artifactId>postgresql</artifactId>
