@@ -160,12 +160,37 @@ class ReportRestControllerIT {
 		mvc.perform(get("/api/v1/reports/" + reportId)
 				.with(principal(otherSellerId, "SELLER")))
 				.andExpect(status().isNotFound())
-				.andExpect(jsonPath("$.code").value("PROJECT_NOT_FOUND"));
+				.andExpect(jsonPath("$.code").value("REPORT_NOT_FOUND"));
 
 		mvc.perform(get("/api/v1/reports/999999")
 				.with(principal(sellerId, "SELLER")))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("REPORT_NOT_FOUND"));
+	}
+
+	@Test
+	void protectsAnalysisAndReportRestReadsWithConsistentNotFoundResponses() throws Exception {
+		for (long id : List.of(analysisId, Long.MAX_VALUE)) {
+			String analysis = "/api/v1/analyses/" + id;
+			mvc.perform(get(analysis).with(principal(otherSellerId, "SELLER")))
+					.andExpect(status().isNotFound())
+					.andExpect(jsonPath("$.code").value("ANALYSIS_NOT_FOUND"))
+					.andExpect(jsonPath("$.detail").value("Analysis run not found."));
+			for (String child : List.of("report", "vulnerabilities", "quality", "workflows")) {
+				mvc.perform(get(analysis + "/" + child).with(principal(otherSellerId, "SELLER")))
+						.andExpect(status().isNotFound())
+						.andExpect(jsonPath("$.code").value("REPORT_NOT_FOUND"))
+						.andExpect(jsonPath("$.detail").value("We couldn't find that report."));
+			}
+		}
+		for (long id : List.of(reportId, Long.MAX_VALUE)) {
+			mvc.perform(get("/api/v1/reports/" + id).with(principal(otherSellerId, "SELLER")))
+					.andExpect(status().isNotFound())
+					.andExpect(jsonPath("$.code").value("REPORT_NOT_FOUND"))
+					.andExpect(jsonPath("$.detail").value("We couldn't find that report."));
+		}
+		mvc.perform(get("/api/v1/analyses/" + analysisId).with(principal(buyerId, "BUYER")))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.analysisId").value(analysisId));
 	}
 
 	@Test

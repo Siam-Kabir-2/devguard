@@ -12,6 +12,7 @@ import com.devguard.policy.ReleasePolicyEvaluator;
 import com.devguard.project.GitHubRepository;
 import com.devguard.project.ProjectAccess;
 import com.devguard.project.ProjectActor;
+import com.devguard.project.ProjectNotFoundException;
 import com.devguard.project.ProjectService;
 import com.devguard.project.RepositoryUrlParser;
 import java.util.ArrayList;
@@ -99,10 +100,18 @@ public class AnalysisFacade {
 
 	public AnalysisRun getAnalysis(ProjectActor actor, long analysisId) {
 		AnalysisRun run = runs.findById(analysisId)
-				.orElseThrow(() -> new AnalysisException(HttpStatus.NOT_FOUND, "ANALYSIS_NOT_FOUND",
-						"Analysis run not found."));
-		projectService.resolveAccess(actor, run.getProjectId());
+				.orElseThrow(AnalysisFacade::analysisNotFound);
+		try {
+			projectService.resolveAccess(actor, run.getProjectId());
+		}
+		catch (ProjectNotFoundException ex) {
+			throw analysisNotFound();
+		}
 		return run;
+	}
+
+	private static AnalysisException analysisNotFound() {
+		return new AnalysisException(HttpStatus.NOT_FOUND, "ANALYSIS_NOT_FOUND", "Analysis run not found.");
 	}
 
 	public Page<AnalysisRun> listProjectAnalyses(ProjectActor actor, long projectId, int page, int size) {
