@@ -12,6 +12,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -175,6 +176,32 @@ class GitHubSnapshotProviderTest {
 				.isEqualTo(FailureCode.UPSTREAM_TIMEOUT);
 	}
 
+	@Test
+	void mapsStalledArchiveBodyToUpstreamTimeoutAndCleansUpTempArchive() throws IOException {
+		GitHubSnapshotProvider provider = provider(Duration.ofMillis(150), 1024 * 1024);
+		replies.add(jsonReply(200, """
+				{"private":false,"archived":false,"default_branch":"main","name":"demo","owner":{"login":"octo"}}
+				"""));
+		replies.add(jsonReply(200, "{\"sha\":\"" + SHA + "\"}"));
+		replies.add(new StubReply(
+				200,
+				new byte[] { 'P', 'K', 3, 4, 1, 2 },
+				new byte[] { 3, 4, 5, 6 },
+				null,
+				null,
+				0,
+				700));
+
+		assertThatThrownBy(() -> provider.fetchSnapshot(REPO, "main"))
+				.isInstanceOf(PipelineException.class)
+				.extracting("failureCode")
+				.isEqualTo(FailureCode.UPSTREAM_TIMEOUT);
+
+		try (var entries = Files.list(allowedRoot)) {
+			assertThat(entries).isEmpty();
+		}
+	}
+
 	private GitHubSnapshotProvider provider(Duration timeout, long maxArchiveBytes) {
 		GitHubProperties properties = new GitHubProperties(null, timeout, timeout, timeout,
 				maxArchiveBytes, 1024 * 1024, 100, 10, 20);
@@ -197,31 +224,56 @@ class GitHubSnapshotProviderTest {
 				exchange.getRequestURI().toString(),
 				exchange.getRequestHeaders().getFirst("Authorization")));
 		StubReply reply = replies.poll();
-		if (reply == null) {
-			exchange.sendResponseHeaders(500, -1);
+		try {
+			if (reply == null) {
+				exchange.sendResponseHeaders(500, -1);
+				return;
+			}
+			sleepQuietly(reply.delayMs());
+			if (reply.location() != null) {
+				exchange.getResponseHeaders().add("Location", reply.location());
+			}
+			if (reply.rateLimitRemaining() != null) {
+				exchange.getResponseHeaders().add("X-RateLimit-Remaining", reply.rateLimitRemaining());
+			}
+			byte[] body = reply.body() != null ? reply.body() : new byte[0];
+			byte[] tail = reply.tail() != null ? reply.tail() : new byte[0];
+			int totalLength = body.length + tail.length;
+			exchange.sendResponseHeaders(reply.status(), totalLength == 0 ? -1 : totalLength);
+			if (totalLength == 0) {
+				return;
+			}
+			OutputStream out = exchange.getResponseBody();
+			if (body.length > 0) {
+				out.write(body);
+				out.flush();
+			}
+			sleepQuietly(reply.bodyDelayMs());
+			if (tail.length > 0) {
+				try {
+					out.write(tail);
+					out.flush();
+				}
+				catch (IOException ignored) {
+					// Client closed connection on body timeout.
+				}
+			}
+		}
+		finally {
 			exchange.close();
+		}
+	}
+
+	private static void sleepQuietly(long delayMs) {
+		if (delayMs <= 0) {
 			return;
 		}
-		if (reply.delayMs() > 0) {
-			try {
-				Thread.sleep(reply.delayMs());
-			}
-			catch (InterruptedException ex) {
-				Thread.currentThread().interrupt();
-			}
+		try {
+			Thread.sleep(delayMs);
 		}
-		if (reply.location() != null) {
-			exchange.getResponseHeaders().add("Location", reply.location());
+		catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
 		}
-		if (reply.rateLimitRemaining() != null) {
-			exchange.getResponseHeaders().add("X-RateLimit-Remaining", reply.rateLimitRemaining());
-		}
-		byte[] body = reply.body() != null ? reply.body() : new byte[0];
-		exchange.sendResponseHeaders(reply.status(), body.length == 0 ? -1 : body.length);
-		if (body.length > 0) {
-			exchange.getResponseBody().write(body);
-		}
-		exchange.close();
 	}
 
 	private static byte[] buildSampleZip() throws IOException {
@@ -253,9 +305,20 @@ class GitHubSnapshotProviderTest {
 	private record CapturedRequest(String path, String authHeader) {
 	}
 
-	private record StubReply(int status, byte[] body, String location, String rateLimitRemaining, long delayMs) {
+	private record StubReply(
+			int status,
+			byte[] body,
+			byte[] tail,
+			String location,
+			String rateLimitRemaining,
+			long delayMs,
+			long bodyDelayMs) {
 		StubReply(int status, byte[] body, String location, String rateLimitRemaining) {
-			this(status, body, location, rateLimitRemaining, 0);
+			this(status, body, null, location, rateLimitRemaining, 0, 0);
+		}
+
+		StubReply(int status, byte[] body, String location, String rateLimitRemaining, long delayMs) {
+			this(status, body, null, location, rateLimitRemaining, delayMs, 0);
 		}
 	}
 }
