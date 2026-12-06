@@ -31,3 +31,5 @@ Run `clean verify` with a disposable PostgreSQL 17 test database to include the 
 - [V4.0 engineering context](docs/DEVGUARD_CONTEXT.md) records the scope, teacher rubric, architecture, design patterns, responsibilities and deployment strategy.
 
 Protected `main` and `develop` require a PR and the GitHub Actions `build-and-test` check. Contributors require one teammate approval. The repository administrator may use a PR-only exception on the separate review ruleset. See the [current repository rulesets](https://github.com/Siam-Kabir-2/devguard/rules) and the contribution guide.
+
+The planned production target is an Oracle Cloud VPS with Nginx, HTTPS, and persistent PostgreSQL. GitHub Actions verifies the release build, and deployment is tracked separately in [Issue #14](https://github.com/Siam-Kabir-2/devguard/issues/14). See the [production deployment handoff](docs/DEVELOPMENT.md#production-deployment-handoff).
