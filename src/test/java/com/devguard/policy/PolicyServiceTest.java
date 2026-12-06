@@ -60,7 +60,7 @@ class PolicyServiceTest {
 	@Test
 	void updateCreatesNextImmutableVersionAndDeactivatesPriorPolicy() {
 		ReleasePolicy existing = new ReleasePolicy("Strict", 1, 0, 2, 5, 10, true, true, false, 1L, NOW);
-		given(policies.findById(5L)).willReturn(Optional.of(existing));
+		given(policies.findByIdForUpdate(5L)).willReturn(Optional.of(existing));
 		given(policies.findMaxVersionForName("Strict")).willReturn(1);
 		given(policies.saveAndFlush(any(ReleasePolicy.class))).willAnswer(inv -> inv.getArgument(0));
 
@@ -75,12 +75,17 @@ class PolicyServiceTest {
 	@Test
 	void preventsDeactivatingDefaultPolicy() {
 		ReleasePolicy defaultPolicy = new ReleasePolicy("Default", 1, 0, 2, 5, 10, true, true, true, null, NOW);
-		given(policies.findById(1L)).willReturn(Optional.of(defaultPolicy));
+		given(policies.findByIdForUpdate(1L)).willReturn(Optional.of(defaultPolicy));
 
 		assertThatThrownBy(() -> service().deactivate(ADMIN, 1L))
 				.isInstanceOf(PolicyException.class)
 				.extracting("code")
 				.isEqualTo("DEFAULT_POLICY_REQUIRED");
+		assertThatThrownBy(() -> service().update(ADMIN, 1L, new UpdatePolicyRequest(null, null, null, null, null, false)))
+				.isInstanceOf(PolicyException.class)
+				.extracting("code")
+				.isEqualTo("DEFAULT_POLICY_REQUIRED");
+		assertThat(defaultPolicy.isDefaultPolicy()).isTrue();
 	}
 
 	@Test
@@ -103,7 +108,7 @@ class PolicyServiceTest {
 				.willReturn(new ProjectAccess(10L, 7L, "https://github.com/octo/demo", false, true));
 		ReleasePolicy active = new ReleasePolicy("Strict", 1, 0, 1, 3, 8, true, true, false, 1L, NOW);
 		ReflectionTestUtils.setField(active, "id", 2L);
-		given(policies.findById(2L)).willReturn(Optional.of(active));
+		given(policies.findByIdForUpdate(2L)).willReturn(Optional.of(active));
 		given(assignments.findById(10L)).willReturn(Optional.empty());
 
 		ProjectPolicyAssignmentResponse response = service().assignToProject(SELLER, 10L, 2L);
