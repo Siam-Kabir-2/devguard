@@ -81,30 +81,49 @@ jobs:
           docker compose --env-file .env.example config -q
           docker build -t devguard:ci .
 
-  deploy-render:
+  deploy-oracle-vps:
     needs: build-and-test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Trigger Render deploy hook
+      - name: Deploy verified commit to Oracle VPS
         env:
-          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
-          DEPLOY_REF: ${{ github.sha }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_SSH_PORT: ${{ secrets.VPS_SSH_PORT }}
+          VPS_APP_DIR: ${{ secrets.VPS_APP_DIR }}
+          DEPLOY_SHA: ${{ github.sha }}
         run: |
-          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
-            echo "RENDER_DEPLOY_HOOK_URL secret is not configured; skipping deploy webhook."
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_USER" ] || [ -z "$VPS_SSH_KEY" ]; then
+            echo "Oracle VPS SSH secrets (VPS_HOST/VPS_USER/VPS_SSH_KEY) are not configured; skipping deployment."
             exit 0
           fi
-          TARGET_URL="$(python3 - <<'PY'
-          import os
-          from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
-
-          parts = urlsplit(os.environ["RENDER_DEPLOY_HOOK_URL"])
-          query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "ref"]
-          query.append(("ref", os.environ["DEPLOY_REF"]))
-          print(urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment)))
-          PY
-          )"
-          curl -fsS -X POST "$TARGET_URL"
-          echo "Triggered Render deployment for commit $DEPLOY_REF."
+          SSH_PORT="${VPS_SSH_PORT:-22}"
+          APP_DIR="${VPS_APP_DIR:-~/devguard}"
+          KEY_FILE="$(mktemp)"
+          KNOWN_HOSTS="$(mktemp)"
+          trap 'rm -f "$KEY_FILE" "$KNOWN_HOSTS"' EXIT
+          printf '%s\n' "$VPS_SSH_KEY" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          ssh-keyscan -p "$SSH_PORT" -H "$VPS_HOST" > "$KNOWN_HOSTS"
+          ssh -i "$KEY_FILE" -p "$SSH_PORT" -o UserKnownHostsFile="$KNOWN_HOSTS" -o StrictHostKeyChecking=yes \
+            "${VPS_USER}@${VPS_HOST}" \
+            "APP_DIR='${APP_DIR}' DEPLOY_SHA='${DEPLOY_SHA}' bash -s" <<'REMOTE'
+          set -euo pipefail
+          eval cd "$APP_DIR"
+          git fetch origin main
+          git checkout --force "$DEPLOY_SHA"
+          docker compose up -d --build --remove-orphans
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/actuator/health | grep -q '"status":"UP"'; then
+              echo "DevGuard is healthy at commit $DEPLOY_SHA."
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "DevGuard health check failed after deploying $DEPLOY_SHA."
+          docker compose logs --tail=50 app
+          exit 1
+          REMOTE
