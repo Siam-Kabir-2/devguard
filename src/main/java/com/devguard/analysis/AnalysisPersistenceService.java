@@ -15,6 +15,9 @@ import com.devguard.reportview.ScanStatus;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
@@ -125,11 +128,21 @@ public class AnalysisPersistenceService {
 					truncate(gate.reason(), 300)));
 		}
 
-		boolean allComplete = results.stream().allMatch(r -> r.outcome() == ScanOutcome.SUCCESS);
-		ScanStatus terminal = allComplete ? ScanStatus.COMPLETED : ScanStatus.PARTIAL;
+		boolean allRequiredComplete = isRequiredEvidenceComplete(results, run.isRequireSuccessfulCi());
+		ScanStatus terminal = allRequiredComplete ? ScanStatus.COMPLETED : ScanStatus.PARTIAL;
 		run.finish(terminal, null, null, now);
 		events.publishEvent(new AnalysisCompletedEvent(
 				runId, run.getProjectId(), run.getRequestedBy(), terminal, assessment.decision(), null, now));
+	}
+
+	private static boolean isRequiredEvidenceComplete(List<AnalysisResult> results, boolean ciRequired) {
+		Map<ScanType, ScanOutcome> outcomes = results.stream()
+				.collect(Collectors.toMap(AnalysisResult::scanType, AnalysisResult::outcome, (a, b) -> a));
+		if (outcomes.get(ScanType.DEPENDENCY) != ScanOutcome.SUCCESS
+				|| outcomes.get(ScanType.QUALITY) != ScanOutcome.SUCCESS) {
+			return false;
+		}
+		return !ciRequired || outcomes.get(ScanType.PIPELINE) == ScanOutcome.SUCCESS;
 	}
 
 	@Transactional

@@ -11,7 +11,7 @@ import java.util.List;
  */
 public record ReportView(long analysisId, long projectId, String projectName, String repositoryUrl,
 		ScanStatus status, Decision decision, String commitSha, String policyLabel, Instant requestedAt,
-		Instant finishedAt, String failureMessage, boolean canStartScan, List<GateResult> gates,
+		Instant finishedAt, String failureMessage, boolean canStartScan, boolean ciRequired, List<GateResult> gates,
 		EvidenceSection<VulnerabilityView> vulnerabilities, EvidenceSection<QualityFinding> quality,
 		EvidenceSection<WorkflowRunView> workflows) {
 
@@ -29,11 +29,21 @@ public record ReportView(long analysisId, long projectId, String projectName, St
 		quality = quality != null ? quality : EvidenceSection.unavailable("Code quality results are not available.");
 		workflows = workflows != null ? workflows
 				: EvidenceSection.unavailable("Workflow evidence is not available.");
-		decision = effectiveDecision(status, decision, gates, vulnerabilities, quality, workflows);
+		decision = effectiveDecision(status, decision, gates, ciRequired, vulnerabilities, quality, workflows);
+	}
+
+	public ReportView(long analysisId, long projectId, String projectName, String repositoryUrl,
+			ScanStatus status, Decision decision, String commitSha, String policyLabel, Instant requestedAt,
+			Instant finishedAt, String failureMessage, boolean canStartScan, List<GateResult> gates,
+			EvidenceSection<VulnerabilityView> vulnerabilities, EvidenceSection<QualityFinding> quality,
+			EvidenceSection<WorkflowRunView> workflows) {
+		this(analysisId, projectId, projectName, repositoryUrl, status, decision, commitSha, policyLabel, requestedAt,
+				finishedAt, failureMessage, canStartScan, true, gates, vulnerabilities, quality, workflows);
 	}
 
 	static Decision effectiveDecision(ScanStatus status, Decision requested, List<GateResult> gates,
-			EvidenceSection<?>... sections) {
+			boolean ciRequired, EvidenceSection<?> vulnerabilities, EvidenceSection<?> quality,
+			EvidenceSection<?> workflows) {
 		if (status.isActive() || status.isFailed()) {
 			return null;
 		}
@@ -44,14 +54,15 @@ public record ReportView(long analysisId, long projectId, String projectName, St
 			return requested;
 		}
 		boolean allPass = !gates.isEmpty() && gates.stream().allMatch(gate -> gate.status() == GateStatus.PASS);
-		boolean allComplete = java.util.Arrays.stream(sections).allMatch(EvidenceSection::isComplete);
-		return status == ScanStatus.COMPLETED && allPass && allComplete ? Decision.READY : Decision.INCOMPLETE;
+		boolean requiredComplete = vulnerabilities.isComplete() && quality.isComplete()
+				&& (!ciRequired || workflows.isComplete());
+		return status == ScanStatus.COMPLETED && allPass && requiredComplete ? Decision.READY : Decision.INCOMPLETE;
 	}
 
 	public ReportView withCanStartScan(boolean allowed) {
 		return new ReportView(analysisId, projectId, projectName, repositoryUrl, status, decision, commitSha,
-				policyLabel, requestedAt, finishedAt, failureMessage, allowed, gates, vulnerabilities, quality,
-				workflows);
+				policyLabel, requestedAt, finishedAt, failureMessage, allowed, ciRequired, gates, vulnerabilities,
+				quality, workflows);
 	}
 
 	public String getShortSha() {

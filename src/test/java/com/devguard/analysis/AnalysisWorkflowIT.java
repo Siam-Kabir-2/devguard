@@ -10,6 +10,7 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -299,6 +300,68 @@ class AnalysisWorkflowIT {
 		mvc.perform(get("/api/v1/analyses/" + failedId + "/report")
 				.with(principal(sellerId, "SELLER")))
 				.andExpect(status().isNotFound());
+	}
+
+	@Test
+	void keepsReadyConsistentAcrossApiReportUiHistoryAndDashboardWhenCiIsDisabled() throws Exception {
+		ProjectService projects = app.getBean(ProjectService.class);
+		long noCiProjectId = projects.create(new ProjectActor(sellerId, Set.of("SELLER")),
+				"https://github.com/octo/no-ci-demo", "No CI Demo", null).getId();
+
+		MvcResult pol = mvc.perform(post("/api/v1/policies")
+				.with(csrf())
+				.with(principal(adminId, "ADMIN"))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"Optional CI\",\"maxCriticalVulnerabilities\":0,\"maxHighVulnerabilities\":2,\"maxMajorQualityIssues\":5,\"maxTotalQualityIssues\":10,\"requireSuccessfulCi\":false}"))
+				.andExpect(status().isCreated())
+				.andReturn();
+		long policyId = JSON.readTree(pol.getResponse().getContentAsString()).path("id").asLong();
+
+		mvc.perform(put("/api/v1/projects/" + noCiProjectId + "/policy")
+				.with(csrf())
+				.with(principal(sellerId, "SELLER"))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"policyId\":" + policyId + "}"))
+				.andExpect(status().isOk());
+
+		stubs.configureMissingCi(SHA_1);
+
+		MvcResult queued = mvc.perform(post("/api/v1/projects/" + noCiProjectId + "/analyses")
+				.with(csrf())
+				.with(principal(sellerId, "SELLER")))
+				.andExpect(status().isAccepted())
+				.andReturn();
+		long runId = JSON.readTree(queued.getResponse().getContentAsString()).path("id").asLong();
+
+		awaitTerminalState(runId, "COMPLETED");
+
+		// REST API returns COMPLETED + READY
+		mvc.perform(get("/api/v1/analyses/" + runId + "/report")
+				.with(principal(sellerId, "SELLER")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("COMPLETED"))
+				.andExpect(jsonPath("$.decision").value("READY"));
+
+		// Report UI renders the exact same READY decision without downgrading to INCOMPLETE
+		mvc.perform(get("/analyses/" + runId + "/report")
+				.with(principal(sellerId, "SELLER")))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("data-decision=\"READY\"")))
+				.andExpect(content().string(containsString("Successful CI is not required by the assigned policy.")))
+				.andExpect(content().string(not(containsString("Some evidence is missing."))));
+
+		// History and Dashboard summaries agree with the API decision (READY, not Incomplete)
+		mvc.perform(get("/projects/" + noCiProjectId + "/analyses")
+				.with(principal(sellerId, "SELLER")))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("Ready")))
+				.andExpect(content().string(not(containsString("Incomplete"))));
+
+		mvc.perform(get("/dashboard")
+				.with(principal(sellerId, "SELLER")))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("No CI Demo")))
+				.andExpect(content().string(containsString("Ready")));
 	}
 
 	private void awaitTerminalState(long analysisId, String expectedStatus) {

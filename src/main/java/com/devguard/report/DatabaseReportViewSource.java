@@ -134,6 +134,7 @@ public class DatabaseReportViewSource implements ReportViewSource {
 				run.getFinishedAt(),
 				run.getFailureMessage(),
 				canStartScan,
+				run.isRequireSuccessfulCi(),
 				gates,
 				vulnSection,
 				qualitySection,

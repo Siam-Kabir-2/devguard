@@ -65,6 +65,16 @@ class ReportViewTest {
 	}
 
 	@Test
+	void keepsReadyWhenCiIsOptionalAndWorkflowEvidenceIsUnavailable() {
+		ReportView view = new ReportView(1, 1, "Shop", "https://github.com/acme/shop", ScanStatus.COMPLETED,
+				Decision.READY, SHA, "Optional CI v1", NOW, NOW, "", true, false, PASSING,
+				osv(EvidenceState.COMPLETE), pmd(EvidenceState.COMPLETE), actions(EvidenceState.UNAVAILABLE));
+
+		assertThat(view.decision()).isEqualTo(Decision.READY);
+		assertThat(view.withCanStartScan(false).decision()).isEqualTo(Decision.READY);
+	}
+
+	@Test
 	void downgradesReadyForPartialScansAndForReportsWithoutGates() {
 		assertThat(report(ScanStatus.PARTIAL, Decision.READY, PASSING, EvidenceState.COMPLETE,
 				EvidenceState.COMPLETE, EvidenceState.COMPLETE).decision()).isEqualTo(Decision.INCOMPLETE);
