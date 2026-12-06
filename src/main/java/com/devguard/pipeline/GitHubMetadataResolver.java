@@ -2,6 +2,7 @@ package com.devguard.pipeline;
 
 import com.devguard.pipeline.PipelineException.FailureCode;
 import com.devguard.project.GitHubRepository;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.regex.Pattern;
 import tools.jackson.databind.JsonNode;
@@ -51,8 +52,13 @@ final class GitHubMetadataResolver {
 		String owner = GitHubHttpTransport.encodePathSegment(repository.owner());
 		String name = GitHubHttpTransport.encodePathSegment(repository.name());
 		String ref = GitHubHttpTransport.encodePathSegment(branch.trim());
-		JsonNode commit = transport.getJson("/repos/" + owner + "/" + name + "/commits/" + ref,
-				FailureCode.BRANCH_NOT_FOUND);
+		byte[] payload = transport.getBytes("/repos/" + owner + "/" + name + "/commits/" + ref,
+				GitHubHttpTransport.ACCEPT_SHA, FailureCode.BRANCH_NOT_FOUND);
+		String raw = new String(payload, StandardCharsets.UTF_8).trim();
+		if (COMMIT_SHA.matcher(raw).matches()) {
+			return raw.toLowerCase(Locale.ROOT);
+		}
+		JsonNode commit = GitHubHttpTransport.parseJson(payload);
 		if (!commit.isObject()) {
 			throw new PipelineException(FailureCode.INVALID_RESPONSE, "GitHub commit payload was not an object.");
 		}

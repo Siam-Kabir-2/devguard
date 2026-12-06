@@ -39,6 +39,9 @@ final class GitHubHttpTransport {
 
 	static final URI PRODUCTION_API_ORIGIN = URI.create("https://api.github.com");
 
+	static final String ACCEPT_JSON = "application/vnd.github+json";
+	static final String ACCEPT_SHA = "application/vnd.github.sha";
+
 	private static final String API_VERSION = "2022-11-28";
 	private static final String USER_AGENT = "DevGuard/1.0";
 	private static final int MAX_JSON_BYTES = 1024 * 1024;
@@ -81,20 +84,23 @@ final class GitHubHttpTransport {
 	}
 
 	JsonNode getJson(String relativePath, FailureCode notFoundCode) {
+		return parseJson(getBytes(relativePath, ACCEPT_JSON, notFoundCode));
+	}
+
+	byte[] getBytes(String relativePath, String acceptHeader, FailureCode notFoundCode) {
 		URI uri = apiOrigin.resolve(relativePath);
 		long deadlineNanos = deadlineFrom(properties.requestTimeout());
-		HttpRequest request = apiRequest(uri, remainingDuration(deadlineNanos)).build();
+		HttpRequest request = apiRequest(uri, remainingDuration(deadlineNanos), acceptHeader).build();
 		PendingResponse pending = send(request, deadlineNanos);
 		HttpResponse<InputStream> response = pending.response();
 		int status = response.statusCode();
 		if (status == 200) {
-			byte[] bytes = withBodyDeadline(
+			return withBodyDeadline(
 					pending,
 					deadlineNanos,
 					"Failed to read GitHub API response.",
 					body -> readBounded(body, MAX_JSON_BYTES, FailureCode.INVALID_RESPONSE,
 							"GitHub API response exceeded size limit."));
-			return parseJson(bytes);
 		}
 		drainQuietly(response.body());
 		throw mapErrorStatus(status, response, notFoundCode);
@@ -161,11 +167,11 @@ final class GitHubHttpTransport {
 		return URLEncoder.encode(segment, StandardCharsets.UTF_8).replace("+", "%20");
 	}
 
-	private HttpRequest.Builder apiRequest(URI uri, Duration timeout) {
+	private HttpRequest.Builder apiRequest(URI uri, Duration timeout, String acceptHeader) {
 		HttpRequest.Builder builder = HttpRequest.newBuilder(uri)
 				.GET()
 				.timeout(timeout)
-				.header("Accept", "application/vnd.github+json")
+				.header("Accept", acceptHeader)
 				.header("User-Agent", USER_AGENT);
 		applyAuthAndApiHeaders(builder);
 		return builder;
@@ -345,7 +351,7 @@ final class GitHubHttpTransport {
 		}
 	}
 
-	private static JsonNode parseJson(byte[] bytes) {
+	static JsonNode parseJson(byte[] bytes) {
 		try {
 			return JSON.readTree(bytes);
 		}
