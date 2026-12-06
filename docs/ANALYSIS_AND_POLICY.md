@@ -35,6 +35,10 @@
 | `GET /api/v1/analyses/{id}/report` & `GET /api/v1/reports/{id}` | Visible project actor | Immutable release assessment |
 | `GET /api/v1/analyses/{id}/{vulnerabilities,quality,workflows}` | Visible project actor | Paged normalized findings |
 
+### Effective policy and revisions
+
+An explicit project assignment follows the latest active revision of the assigned policy name. The assignment retains its original revision ID and assignment timestamp. Project policy reads and new scans share the same effective revision. When the assigned policy has no active revision, both requests return `409 ASSIGNED_POLICY_INACTIVE` until an active policy is assigned or the policy has an active revision again. Only projects without an explicit assignment use the default policy. To replace the current default, designate another active policy as default. A queued run keeps its captured policy ID and thresholds, and later revisions leave historical decisions and reports intact.
+
 ## UI Wiring (`DatabaseReportViewSource`)
 
 `DatabaseReportViewSource` is the `@Primary` `ReportViewSource` (`!starter & !fixtures`), supplying real PostgreSQL scan history, report gates/evidence, and dashboard summaries while enforcing `ProjectService.resolveAccess` on every read.

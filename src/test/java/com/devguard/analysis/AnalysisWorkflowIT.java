@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -205,6 +206,71 @@ class AnalysisWorkflowIT {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.policyLabel").value("Default Release Policy v1"))
 				.andExpect(jsonPath("$.decision").value("READY"));
+	}
+
+	@Test
+	void assignedPolicyTracksActiveVersionAndRetainsHistoricalRunDecision() throws Exception {
+		long project = app.getBean(ProjectService.class).create(new ProjectActor(sellerId, Set.of("SELLER")),
+				"https://github.com/octo/version-demo", "Version Demo", null).getId();
+		String assignment = "/api/v1/projects/" + project + "/policy";
+		String analyses = "/api/v1/projects/" + project + "/analyses";
+		MvcResult created = mvc.perform(post("/api/v1/policies").with(csrf()).with(principal(adminId, "ADMIN"))
+				.contentType(MediaType.APPLICATION_JSON).content("""
+						{"name":"Project thresholds","maxCriticalVulnerabilities":1,"maxHighVulnerabilities":2,
+						 "maxMajorQualityIssues":5,"maxTotalQualityIssues":10,"requireSuccessfulCi":false}
+						"""))
+				.andExpect(status().isCreated()).andReturn();
+		long v1 = JSON.readTree(created.getResponse().getContentAsString()).path("id").asLong();
+		mvc.perform(put(assignment).with(csrf()).with(principal(sellerId, "SELLER"))
+				.contentType(MediaType.APPLICATION_JSON).content("{\"policyId\":" + v1 + "}"))
+				.andExpect(status().isOk());
+
+		stubs.configureViolationsWithGate(SHA_2, new CountDownLatch(0), new CountDownLatch(0));
+		MvcResult first = mvc.perform(post(analyses).with(csrf()).with(principal(sellerId, "SELLER")))
+				.andExpect(status().isAccepted()).andExpect(jsonPath("$.policyLabel").value("Project thresholds v1"))
+				.andReturn();
+		long firstRun = JSON.readTree(first.getResponse().getContentAsString()).path("id").asLong();
+		awaitTerminalState(firstRun, "COMPLETED");
+
+		MvcResult updated = mvc.perform(patch("/api/v1/policies/" + v1)
+				.with(csrf()).with(principal(adminId, "ADMIN"))
+				.contentType(MediaType.APPLICATION_JSON).content("{\"maxCriticalVulnerabilities\":0}"))
+				.andExpect(status().isOk()).andReturn();
+		long v2 = JSON.readTree(updated.getResponse().getContentAsString()).path("id").asLong();
+		mvc.perform(get(assignment).with(principal(sellerId, "SELLER")))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.explicitAssignment").value(true))
+				.andExpect(jsonPath("$.policy.id").value(v2));
+		mvc.perform(get(assignment).with(principal(otherSellerId, "SELLER"))).andExpect(status().isNotFound());
+
+		MvcResult second = mvc.perform(post(analyses).with(csrf()).with(principal(sellerId, "SELLER")))
+				.andExpect(status().isAccepted()).andExpect(jsonPath("$.policyLabel").value("Project thresholds v2"))
+				.andReturn();
+		long secondRun = JSON.readTree(second.getResponse().getContentAsString()).path("id").asLong();
+		awaitTerminalState(secondRun, "COMPLETED");
+
+		var runs = app.getBean(AnalysisRunRepository.class);
+		assertThat(runs.findById(firstRun).orElseThrow()).satisfies(run -> {
+			assertThat(run.getPolicyId()).isEqualTo(v1);
+			assertThat(run.getMaxCriticalVulnerabilities()).isOne();
+		});
+		assertThat(runs.findById(secondRun).orElseThrow()).satisfies(run -> {
+			assertThat(run.getPolicyId()).isEqualTo(v2);
+			assertThat(run.getMaxCriticalVulnerabilities()).isZero();
+		});
+		mvc.perform(get("/api/v1/analyses/" + firstRun + "/report").with(principal(sellerId, "SELLER")))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.decision").value("READY"));
+		mvc.perform(get("/api/v1/analyses/" + secondRun + "/report").with(principal(sellerId, "SELLER")))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.decision").value("NOT_READY"));
+		mvc.perform(get("/analyses/" + secondRun + "/report").with(principal(sellerId, "SELLER")))
+				.andExpect(status().isOk()).andExpect(content().string(containsString("Project thresholds v2")))
+				.andExpect(content().string(containsString("data-decision=\"NOT_READY\"")));
+
+		mvc.perform(delete("/api/v1/policies/" + v2).with(csrf()).with(principal(adminId, "ADMIN")))
+				.andExpect(status().isNoContent());
+		mvc.perform(get(assignment).with(principal(sellerId, "SELLER"))).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("ASSIGNED_POLICY_INACTIVE"));
+		mvc.perform(post(analyses).with(csrf()).with(principal(sellerId, "SELLER")))
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ASSIGNED_POLICY_INACTIVE"));
 	}
 
 	@Test
