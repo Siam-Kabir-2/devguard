@@ -220,12 +220,15 @@ class ReportRestControllerIT {
 		String reportLink = "/analyses/" + analysisId + "/report";
 		mvc.perform(get("/dashboard").with(principal(sellerId, "SELLER")))
 				.andExpect(status().isOk()).andExpect(content().string(containsString(reportLink)))
+				.andExpect(content().string(containsString(">1 finding</td>")))
 				.andExpect(content().string(containsString("1 finding · 1 major")));
 		mvc.perform(get("/dashboard").with(principal(buyerId, "BUYER")))
 				.andExpect(status().isOk()).andExpect(content().string(containsString(reportLink)))
+				.andExpect(content().string(containsString(">1 finding</td>")))
 				.andExpect(content().string(containsString("1 finding · 1 major")));
 		mvc.perform(get("/dashboard").with(principal(otherSellerId, "SELLER")))
 				.andExpect(status().isOk()).andExpect(content().string(not(containsString(reportLink))))
+				.andExpect(content().string(not(containsString(">1 finding</td>"))))
 				.andExpect(content().string(not(containsString("1 finding · 1 major"))));
 	}
 
@@ -257,6 +260,41 @@ class ReportRestControllerIT {
 				.andExpect(content().string(containsString("No supported Java source")))
 				.andExpect(content().string(containsString("PMD failed")))
 				.andExpect(content().string(not(containsString(">0 findings"))));
+	}
+
+	@Test
+	void describesPersistedDependencyCoverageWithoutTurningMissingEvidenceIntoZeroFindings() throws Exception {
+		long ownerId = app.getBean(AccountRegistration.class).register("osv-dashboard@example.test", "secret-pass-1");
+		ProjectActor owner = new ProjectActor(ownerId, Set.of("SELLER"));
+		ProjectService projects = app.getBean(ProjectService.class);
+		AnalysisPersistenceService persistence = app.getBean(AnalysisPersistenceService.class);
+		PolicySnapshot policy = new PolicySnapshot(1L, "Default Release Policy v1", 0, 2, 5, 10, true);
+		for (ScanOutcome outcome : ScanOutcome.values()) {
+			long project = projects.create(owner, "https://github.com/octo/security-" + outcome.name().toLowerCase(Locale.ROOT),
+					outcome.name() + " security sample", null).getId();
+			long runId = persistence.createQueuedRun(project, ownerId, policy).getId();
+			persistence.markRunning(runId);
+			persistence.recordCommitSha(runId, SHA);
+			Instant now = Instant.now();
+			List<VulnerabilityItem> items = outcome == ScanOutcome.PARTIAL
+					? List.of(new VulnerabilityItem("org.example:lib", "1.0", "GHSA-1234", "HIGH", 7.5,
+							"Advisory", null, null))
+					: List.of();
+			persistence.completeRun(runId, List.of(new AnalysisResult(ScanType.DEPENDENCY, outcome, "OSV", "v1",
+					items.size(), outcome.name(), "fixture coverage", null, now, now, items, List.of(), List.of())),
+					new ReleaseAssessment(Decision.INCOMPLETE, List.of()));
+		}
+		long pending = projects.create(owner, "https://github.com/octo/security-pending", "Pending security sample", null)
+				.getId();
+		persistence.createQueuedRun(pending, ownerId, policy);
+		mvc.perform(get("/dashboard").with(principal(ownerId, "SELLER")))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("Vulnerabilities (OSV)")))
+				.andExpect(content().string(containsString(">0 findings</td>")))
+				.andExpect(content().string(containsString(">1 finding · partial coverage</td>")))
+				.andExpect(content().string(containsString(">Unsupported dependencies</td>")))
+				.andExpect(content().string(containsString(">OSV failed</td>")))
+				.andExpect(content().string(containsString(">Pending</td>")));
 	}
 
 	private static org.springframework.test.web.servlet.request.RequestPostProcessor principal(long id, String role) {

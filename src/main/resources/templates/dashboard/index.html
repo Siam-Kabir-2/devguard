@@ -79,6 +79,7 @@
                             <th scope="col">Project</th>
                             <th scope="col">Status</th>
                             <th scope="col">Decision</th>
+                            <th scope="col">Vulnerabilities (OSV)</th>
                             <th scope="col">Code quality (PMD)</th>
                             <th scope="col">Commit</th>
                             <th scope="col">Requested</th>
@@ -95,6 +96,7 @@
                                 </th:block>
                                 <span class="text-muted" th:if="${scan.decision == null}">No decision yet</span>
                             </td>
+                            <td class="cell-wrap" th:text="${scan.dependencyLabel}">Not evaluated</td>
                             <td class="cell-wrap" th:text="${scan.qualityLabel}">Not evaluated</td>
                             <td>
                                 <code class="sha" th:if="${scan.commitSha != null}" th:text="${scan.shortSha}">a1a1a1a</code>

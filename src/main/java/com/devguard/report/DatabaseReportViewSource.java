@@ -194,19 +194,32 @@ public class DatabaseReportViewSource implements ReportViewSource {
 		}
 		List<AnalysisRun> recentRuns = recent.stream().map(VisibleAnalysis::getAnalysis).toList();
 		Map<Long, Decision> decisions = decisionMap(recentRuns);
-		Map<Long, QualitySummary> summaries = qualitySummaries(recentRuns);
+		List<ScanResultEntity> scans = scanResults.findByAnalysisRunIdInAndScanTypeIn(
+				recentRuns.stream().map(AnalysisRun::getId).toList(), List.of(ScanType.DEPENDENCY, ScanType.QUALITY));
+		Map<Long, QualitySummary> quality = qualitySummaries(scans.stream()
+				.filter(scan -> scan.getScanType() == ScanType.QUALITY).toList());
+		Map<Long, String> dependencies = scans.stream().filter(scan -> scan.getScanType() == ScanType.DEPENDENCY)
+				.collect(Collectors.toMap(ScanResultEntity::getAnalysisRunId, DatabaseReportViewSource::dependencyLabel));
 		return recent.stream().map(row -> {
 			AnalysisRun run = row.getAnalysis();
 			return new AnalysisSummary(run.getId(), run.getProjectId(), row.getProjectName(), run.getStatus(),
 					decisions.get(run.getId()), run.getCommitSha(), run.getRequestedAt(), run.getFinishedAt(),
-					summaries.get(run.getId()));
-		})
-				.toList();
+					quality.get(run.getId()), dependencies.get(run.getId()));
+		}).toList();
 	}
 
-	private Map<Long, QualitySummary> qualitySummaries(List<AnalysisRun> recentRuns) {
-		List<ScanResultEntity> scans = scanResults.findByAnalysisRunIdInAndScanType(
-				recentRuns.stream().map(AnalysisRun::getId).toList(), ScanType.QUALITY);
+	private static String dependencyLabel(ScanResultEntity scan) {
+		int total = scan.getTotalCount();
+		String count = total + (total == 1 ? " finding" : " findings");
+		return switch (scan.getOutcome()) {
+			case SUCCESS -> count;
+			case PARTIAL -> total > 0 ? count + " · partial coverage" : "Partial coverage";
+			case UNSUPPORTED -> "Unsupported dependencies";
+			case FAILED -> "OSV failed";
+		};
+	}
+
+	private Map<Long, QualitySummary> qualitySummaries(List<ScanResultEntity> scans) {
 		if (scans.isEmpty()) {
 			return Map.of();
 		}
