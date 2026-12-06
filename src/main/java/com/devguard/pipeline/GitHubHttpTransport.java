@@ -15,6 +15,14 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.StreamReadConstraints;
 import tools.jackson.core.json.JsonFactory;
@@ -39,6 +47,12 @@ final class GitHubHttpTransport {
 			"api.github.com",
 			"codeload.github.com",
 			"github.com");
+	private static final ScheduledExecutorService TIMEOUT_WATCHDOG =
+			Executors.newSingleThreadScheduledExecutor(runnable -> {
+				Thread thread = new Thread(runnable, "github-http-timeout");
+				thread.setDaemon(true);
+				return thread;
+			});
 	private static final JsonMapper JSON = JsonMapper.builder(JsonFactory.builder()
 			.streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(32).build())
 			.build())
@@ -68,35 +82,39 @@ final class GitHubHttpTransport {
 
 	JsonNode getJson(String relativePath, FailureCode notFoundCode) {
 		URI uri = apiOrigin.resolve(relativePath);
-		HttpRequest request = apiRequest(uri, properties.requestTimeout()).build();
-		HttpResponse<InputStream> response = send(request);
-		try (InputStream body = response.body()) {
-			int status = response.statusCode();
-			if (status == 200) {
-				byte[] bytes = readBounded(body, MAX_JSON_BYTES, FailureCode.INVALID_RESPONSE,
-						"GitHub API response exceeded size limit.");
-				return parseJson(bytes);
-			}
-			throw mapErrorStatus(status, response, notFoundCode);
+		long deadlineNanos = deadlineFrom(properties.requestTimeout());
+		HttpRequest request = apiRequest(uri, remainingDuration(deadlineNanos)).build();
+		PendingResponse pending = send(request, deadlineNanos);
+		HttpResponse<InputStream> response = pending.response();
+		int status = response.statusCode();
+		if (status == 200) {
+			byte[] bytes = withBodyDeadline(
+					pending,
+					deadlineNanos,
+					"Failed to read GitHub API response.",
+					body -> readBounded(body, MAX_JSON_BYTES, FailureCode.INVALID_RESPONSE,
+							"GitHub API response exceeded size limit."));
+			return parseJson(bytes);
 		}
-		catch (IOException ex) {
-			throw new PipelineException(FailureCode.UPSTREAM_UNAVAILABLE, "Failed to read GitHub API response.", ex);
-		}
+		drainQuietly(response.body());
+		throw mapErrorStatus(status, response, notFoundCode);
 	}
 
 	void downloadArchive(String relativePath, Path destinationFile) {
 		URI current = apiOrigin.resolve(relativePath);
+		long deadlineNanos = deadlineFrom(properties.archiveTimeout());
 		boolean sendAuth = true;
 		for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
 			HttpRequest.Builder builder = HttpRequest.newBuilder(current)
 					.GET()
-					.timeout(properties.archiveTimeout())
+					.timeout(remainingDuration(deadlineNanos))
 					.header("Accept", "application/vnd.github+json")
 					.header("User-Agent", USER_AGENT);
 			if (sendAuth) {
 				applyAuthAndApiHeaders(builder);
 			}
-			HttpResponse<InputStream> response = send(builder.build());
+			PendingResponse pending = send(builder.build(), deadlineNanos);
+			HttpResponse<InputStream> response = pending.response();
 			int status = response.statusCode();
 			if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
 				drainQuietly(response.body());
@@ -106,18 +124,28 @@ final class GitHubHttpTransport {
 						&& current.getPort() == apiOrigin.getPort();
 				continue;
 			}
-			try (InputStream body = response.body()) {
-				if (status == 200) {
-					copyBoundedToFile(body, destinationFile, properties.maxArchiveBytes());
+			if (status == 200) {
+				try {
+					withBodyDeadline(
+							pending,
+							deadlineNanos,
+							"Failed while downloading repository archive.",
+							body -> {
+								copyBoundedToFile(body, destinationFile, properties.maxArchiveBytes());
+								return null;
+							});
 					return;
 				}
-				throw mapErrorStatus(status, response, FailureCode.REPO_NOT_FOUND);
+				catch (RuntimeException ex) {
+					deleteQuietly(destinationFile);
+					throw ex;
+				}
 			}
-			catch (IOException ex) {
-				throw new PipelineException(FailureCode.UPSTREAM_UNAVAILABLE,
-						"Failed while downloading repository archive.", ex);
-			}
+			drainQuietly(response.body());
+			deleteQuietly(destinationFile);
+			throw mapErrorStatus(status, response, FailureCode.REPO_NOT_FOUND);
 		}
+		deleteQuietly(destinationFile);
 		throw new PipelineException(FailureCode.UPSTREAM_UNAVAILABLE, "Too many redirects from GitHub archive API.");
 	}
 
@@ -143,20 +171,94 @@ final class GitHubHttpTransport {
 		}
 	}
 
-	private HttpResponse<InputStream> send(HttpRequest request) {
+	private PendingResponse send(HttpRequest request, long deadlineNanos) {
+		long remainingNanos = remainingNanos(deadlineNanos);
+		CompletableFuture<HttpResponse<InputStream>> future =
+				http.sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
 		try {
-			return http.send(request, HttpResponse.BodyHandlers.ofInputStream());
+			HttpResponse<InputStream> response = future.get(remainingNanos, TimeUnit.NANOSECONDS);
+			return new PendingResponse(response, future);
 		}
-		catch (HttpTimeoutException ex) {
+		catch (TimeoutException ex) {
+			future.cancel(true);
 			throw new PipelineException(FailureCode.UPSTREAM_TIMEOUT, "GitHub request timed out.", ex);
 		}
 		catch (InterruptedException ex) {
+			future.cancel(true);
 			Thread.currentThread().interrupt();
 			throw new PipelineException(FailureCode.INTERRUPTED, "GitHub request was interrupted.", ex);
 		}
-		catch (IOException ex) {
-			throw new PipelineException(FailureCode.UPSTREAM_UNAVAILABLE, "GitHub API could not be reached.", ex);
+		catch (ExecutionException ex) {
+			Throwable cause = ex.getCause();
+			if (cause instanceof HttpTimeoutException timeoutEx) {
+				throw new PipelineException(FailureCode.UPSTREAM_TIMEOUT, "GitHub request timed out.", timeoutEx);
+			}
+			if (cause instanceof IOException ioEx) {
+				throw new PipelineException(FailureCode.UPSTREAM_UNAVAILABLE, "GitHub API could not be reached.", ioEx);
+			}
+			throw new PipelineException(FailureCode.UPSTREAM_UNAVAILABLE, "GitHub API could not be reached.", cause);
 		}
+	}
+
+	private <T> T withBodyDeadline(
+			PendingResponse pending,
+			long deadlineNanos,
+			String readFailureMessage,
+			BodyReader<T> reader) {
+		AtomicBoolean timedOut = new AtomicBoolean(false);
+		try (InputStream body = pending.response().body()) {
+			long remainingNanos = remainingNanos(deadlineNanos);
+			ScheduledFuture<?> watchdog = TIMEOUT_WATCHDOG.schedule(() -> {
+				timedOut.set(true);
+				pending.future().cancel(true);
+				drainQuietly(body);
+			}, remainingNanos, TimeUnit.NANOSECONDS);
+			try {
+				T result = reader.read(body);
+				if (timedOut.get()) {
+					throw new PipelineException(FailureCode.UPSTREAM_TIMEOUT, "GitHub response body timed out.");
+				}
+				return result;
+			}
+			catch (PipelineException ex) {
+				if (timedOut.get()) {
+					throw new PipelineException(FailureCode.UPSTREAM_TIMEOUT, "GitHub response body timed out.", ex);
+				}
+				throw ex;
+			}
+			catch (IOException ex) {
+				if (timedOut.get()) {
+					throw new PipelineException(FailureCode.UPSTREAM_TIMEOUT, "GitHub response body timed out.", ex);
+				}
+				throw new PipelineException(FailureCode.UPSTREAM_UNAVAILABLE, readFailureMessage, ex);
+			}
+			finally {
+				watchdog.cancel(false);
+			}
+		}
+		catch (IOException ex) {
+			if (timedOut.get()) {
+				throw new PipelineException(FailureCode.UPSTREAM_TIMEOUT, "GitHub response body timed out.", ex);
+			}
+			throw new PipelineException(FailureCode.UPSTREAM_UNAVAILABLE, readFailureMessage, ex);
+		}
+	}
+
+	private static long deadlineFrom(Duration timeout) {
+		long clampedNanos = Math.max(1L, timeout.toNanos());
+		return System.nanoTime() + clampedNanos;
+	}
+
+	private static long remainingNanos(long deadlineNanos) {
+		long remaining = deadlineNanos - System.nanoTime();
+		if (remaining <= 0L) {
+			throw new PipelineException(FailureCode.UPSTREAM_TIMEOUT, "GitHub request timed out.");
+		}
+		return remaining;
+	}
+
+	private static Duration remainingDuration(long deadlineNanos) {
+		return Duration.ofNanos(remainingNanos(deadlineNanos));
 	}
 
 	private URI validateRedirectTarget(URI current, String location) {
@@ -255,11 +357,32 @@ final class GitHubHttpTransport {
 		}
 	}
 
+	private static void deleteQuietly(Path file) {
+		if (file == null) {
+			return;
+		}
+		try {
+			Files.deleteIfExists(file);
+		}
+		catch (IOException ignored) {
+		}
+	}
+
 	private static boolean isLoopbackOrigin(URI uri) {
 		if (uri == null || uri.getHost() == null || uri.getPort() <= 0) {
 			return false;
 		}
 		return "http".equals(uri.getScheme())
 				&& ("127.0.0.1".equals(uri.getHost()) || "localhost".equals(uri.getHost()));
+	}
+
+	private record PendingResponse(
+			HttpResponse<InputStream> response,
+			CompletableFuture<HttpResponse<InputStream>> future) {
+	}
+
+	@FunctionalInterface
+	private interface BodyReader<T> {
+		T read(InputStream body) throws IOException;
 	}
 }
