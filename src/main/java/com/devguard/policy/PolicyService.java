@@ -61,9 +61,7 @@ public class PolicyService {
 
 	@Transactional(readOnly = true)
 	public ReleasePolicy get(long policyId) {
-		return policies.findById(policyId)
-				.orElseThrow(() -> new PolicyException(HttpStatus.NOT_FOUND, "POLICY_NOT_FOUND",
-						"Release policy not found."));
+		return policies.findById(policyId).orElseThrow(PolicyService::policyNotFound);
 	}
 
 	@Transactional
@@ -92,25 +90,22 @@ public class PolicyService {
 				makeDefault,
 				actor.userId(),
 				now);
-		try {
-			return policies.saveAndFlush(created);
-		}
-		catch (DataIntegrityViolationException ex) {
-			throw new PolicyException(HttpStatus.CONFLICT, "POLICY_CONFLICT",
-					"Could not save release policy due to a concurrent update.");
-		}
+		return saveRevision(created);
 	}
 
 	@Transactional
 	public ReleasePolicy update(ProjectActor actor, long policyId, UpdatePolicyRequest request) {
 		requireAdmin(actor);
-		ReleasePolicy current = get(policyId);
+		ReleasePolicy current = policies.findByIdForUpdate(policyId).orElseThrow(PolicyService::policyNotFound);
 		if (!current.isActive()) {
 			throw new PolicyException(HttpStatus.CONFLICT, "POLICY_INACTIVE",
 					"Only active release policies can be updated.");
 		}
 		Instant now = clock.instant();
 		boolean wasDefault = current.isDefaultPolicy();
+		if (wasDefault && Boolean.FALSE.equals(request.makeDefault())) {
+			throw defaultPolicyRequired();
+		}
 		boolean nextDefault = request.makeDefault() != null ? request.makeDefault() : wasDefault;
 		current.deactivate(now);
 		policies.saveAndFlush(current);
@@ -141,19 +136,18 @@ public class PolicyService {
 				nextDefault,
 				actor.userId(),
 				now);
-		return policies.saveAndFlush(next);
+		return saveRevision(next);
 	}
 
 	@Transactional
 	public void deactivate(ProjectActor actor, long policyId) {
 		requireAdmin(actor);
-		ReleasePolicy current = get(policyId);
+		ReleasePolicy current = policies.findByIdForUpdate(policyId).orElseThrow(PolicyService::policyNotFound);
 		if (!current.isActive()) {
 			return;
 		}
 		if (current.isDefaultPolicy()) {
-			throw new PolicyException(HttpStatus.CONFLICT, "DEFAULT_POLICY_REQUIRED",
-					"Cannot deactivate the current default release policy.");
+			throw defaultPolicyRequired();
 		}
 		current.deactivate(clock.instant());
 	}
@@ -162,14 +156,10 @@ public class PolicyService {
 	public ProjectPolicyAssignmentResponse getProjectPolicy(ProjectActor actor, long projectId) {
 		ProjectAccess access = projectService.resolveAccess(actor, projectId);
 		Optional<ProjectPolicyAssignment> assignment = assignments.findById(access.projectId());
-		if (assignment.isPresent()) {
-			ReleasePolicy policy = get(assignment.get().getPolicyId());
-			return new ProjectPolicyAssignmentResponse(access.projectId(), PolicyResponse.from(policy),
-					true, assignment.get().getAssignedAt());
-		}
-		ReleasePolicy fallback = resolveDefaultPolicy();
-		return new ProjectPolicyAssignmentResponse(access.projectId(), PolicyResponse.from(fallback),
-				false, fallback.getUpdatedAt());
+		ReleasePolicy policy = resolvePolicy(assignment);
+		Instant assignedAt = assignment.map(ProjectPolicyAssignment::getAssignedAt).orElse(policy.getUpdatedAt());
+		return new ProjectPolicyAssignmentResponse(access.projectId(), PolicyResponse.from(policy),
+				assignment.isPresent(), assignedAt);
 	}
 
 	@Transactional
@@ -183,7 +173,7 @@ public class PolicyService {
 			throw new PolicyException(HttpStatus.CONFLICT, "PROJECT_ARCHIVED",
 					"Archived projects cannot change their release policy.");
 		}
-		ReleasePolicy policy = get(policyId);
+		ReleasePolicy policy = policies.findByIdForUpdate(policyId).orElseThrow(PolicyService::policyNotFound);
 		if (!policy.isActive()) {
 			throw new PolicyException(HttpStatus.CONFLICT, "POLICY_INACTIVE",
 					"Inactive release policies cannot be assigned to a project.");
@@ -201,10 +191,18 @@ public class PolicyService {
 
 	@Transactional(readOnly = true)
 	public ReleasePolicy resolveEffectivePolicy(long projectId) {
-		return assignments.findById(projectId)
-				.flatMap(assignment -> policies.findById(assignment.getPolicyId()))
-				.filter(ReleasePolicy::isActive)
-				.orElseGet(this::resolveDefaultPolicy);
+		return resolvePolicy(assignments.findById(projectId));
+	}
+
+	private ReleasePolicy resolvePolicy(Optional<ProjectPolicyAssignment> assignment) {
+		if (assignment.isEmpty()) {
+			return resolveDefaultPolicy();
+		}
+		// The assignment keeps its original revision for provenance. New runs use the active revision of that policy.
+		return policies.findById(assignment.get().getPolicyId())
+				.flatMap(assigned -> policies.findFirstByNameIgnoreCaseAndActiveTrueOrderByVersionDescIdDesc(assigned.getName()))
+				.orElseThrow(() -> new PolicyException(HttpStatus.CONFLICT, "ASSIGNED_POLICY_INACTIVE",
+						"The assigned release policy has no active revision. Assign an active policy to this project."));
 	}
 
 	private ReleasePolicy resolveDefaultPolicy() {
@@ -219,6 +217,25 @@ public class PolicyService {
 			existing.markDefault(false, now);
 			policies.saveAndFlush(existing);
 		});
+	}
+
+	private ReleasePolicy saveRevision(ReleasePolicy policy) {
+		try {
+			return policies.saveAndFlush(policy);
+		}
+		catch (DataIntegrityViolationException ex) {
+			throw new PolicyException(HttpStatus.CONFLICT, "POLICY_CONFLICT",
+					"Could not save release policy due to a concurrent update.");
+		}
+	}
+
+	private static PolicyException policyNotFound() {
+		return new PolicyException(HttpStatus.NOT_FOUND, "POLICY_NOT_FOUND", "Release policy not found.");
+	}
+
+	private static PolicyException defaultPolicyRequired() {
+		return new PolicyException(HttpStatus.CONFLICT, "DEFAULT_POLICY_REQUIRED",
+				"Choose another default release policy before removing the current default.");
 	}
 
 	private static void requireAdmin(ProjectActor actor) {
