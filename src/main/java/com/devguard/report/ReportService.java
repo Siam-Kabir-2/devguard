@@ -15,6 +15,7 @@ import com.devguard.config.ConditionalOnPersistence;
 import com.devguard.project.PagedResponse;
 import com.devguard.project.ProjectAccess;
 import com.devguard.project.ProjectActor;
+import com.devguard.project.ProjectNotFoundException;
 import com.devguard.project.ProjectService;
 import com.devguard.qualityscan.QualityFinding;
 import com.devguard.report.ReportResponse.ScanCoverageSummary;
@@ -64,15 +65,15 @@ public class ReportService {
 	public ReportResponse getReport(ProjectActor actor, long reportId) {
 		ReleaseReportEntity report = reports.findById(reportId)
 				.orElseThrow(ReportNotFoundException::new);
-		AnalysisRun run = findAuthorizedRun(actor, report.getAnalysisRunId());
-		ProjectAccess access = projectService.resolveAccess(actor, run.getProjectId());
+		AnalysisRun run = findRun(report.getAnalysisRunId());
+		ProjectAccess access = resolveReportAccess(actor, run);
 		return toResponse(report, run, access);
 	}
 
 	@Transactional(readOnly = true)
 	public ReportResponse getReportForAnalysis(ProjectActor actor, long analysisId) {
-		AnalysisRun run = findAuthorizedRun(actor, analysisId);
-		ProjectAccess access = projectService.resolveAccess(actor, run.getProjectId());
+		AnalysisRun run = findRun(analysisId);
+		ProjectAccess access = resolveReportAccess(actor, run);
 		ReleaseReportEntity report = reports.findByAnalysisRunId(run.getId())
 				.orElseThrow(ReportNotFoundException::new);
 		return toResponse(report, run, access);
@@ -168,17 +169,25 @@ public class ReportService {
 	}
 
 	private ScanResultEntity findAuthorizedScan(ProjectActor actor, long analysisId, ScanType scanType) {
-		AnalysisRun run = findAuthorizedRun(actor, analysisId);
+		AnalysisRun run = findRun(analysisId);
+		resolveReportAccess(actor, run);
 		return scanResults.findByAnalysisRunIdOrderByIdAsc(run.getId()).stream()
 				.filter(s -> s.getScanType() == scanType)
 				.findFirst()
 				.orElse(null);
 	}
 
-	private AnalysisRun findAuthorizedRun(ProjectActor actor, long analysisId) {
-		AnalysisRun run = runs.findById(analysisId).orElseThrow(ReportNotFoundException::new);
-		projectService.resolveAccess(actor, run.getProjectId());
-		return run;
+	private AnalysisRun findRun(long analysisId) {
+		return runs.findById(analysisId).orElseThrow(ReportNotFoundException::new);
+	}
+
+	private ProjectAccess resolveReportAccess(ProjectActor actor, AnalysisRun run) {
+		try {
+			return projectService.resolveAccess(actor, run.getProjectId());
+		}
+		catch (ProjectNotFoundException ex) {
+			throw new ReportNotFoundException();
+		}
 	}
 
 	private static int clampSize(int size) {

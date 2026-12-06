@@ -1,8 +1,11 @@
 package com.devguard.report;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -30,6 +33,7 @@ import com.devguard.user.UserAccount;
 import com.devguard.user.UserAccountRepository;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
@@ -58,6 +62,7 @@ class ReportRestControllerIT {
 	private long sellerId;
 	private long otherSellerId;
 	private long buyerId;
+	private long projectId;
 	private long analysisId;
 	private long reportId;
 
@@ -94,7 +99,7 @@ class ReportRestControllerIT {
 		});
 
 		ProjectService projects = app.getBean(ProjectService.class);
-		long projectId = projects.create(new ProjectActor(sellerId, Set.of("SELLER")),
+		projectId = projects.create(new ProjectActor(sellerId, Set.of("SELLER")),
 				"https://github.com/octo/report-demo", "Report Demo", null).getId();
 		projects.grantReviewer(new ProjectActor(sellerId, Set.of("SELLER")), projectId, buyerId);
 
@@ -155,12 +160,103 @@ class ReportRestControllerIT {
 		mvc.perform(get("/api/v1/reports/" + reportId)
 				.with(principal(otherSellerId, "SELLER")))
 				.andExpect(status().isNotFound())
-				.andExpect(jsonPath("$.code").value("PROJECT_NOT_FOUND"));
+				.andExpect(jsonPath("$.code").value("REPORT_NOT_FOUND"));
 
 		mvc.perform(get("/api/v1/reports/999999")
 				.with(principal(sellerId, "SELLER")))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("REPORT_NOT_FOUND"));
+	}
+
+	@Test
+	void protectsAnalysisAndReportRestReadsWithConsistentNotFoundResponses() throws Exception {
+		for (long id : List.of(analysisId, Long.MAX_VALUE)) {
+			String analysis = "/api/v1/analyses/" + id;
+			mvc.perform(get(analysis).with(principal(otherSellerId, "SELLER")))
+					.andExpect(status().isNotFound())
+					.andExpect(jsonPath("$.code").value("ANALYSIS_NOT_FOUND"))
+					.andExpect(jsonPath("$.detail").value("Analysis run not found."));
+			for (String child : List.of("report", "vulnerabilities", "quality", "workflows")) {
+				mvc.perform(get(analysis + "/" + child).with(principal(otherSellerId, "SELLER")))
+						.andExpect(status().isNotFound())
+						.andExpect(jsonPath("$.code").value("REPORT_NOT_FOUND"))
+						.andExpect(jsonPath("$.detail").value("We couldn't find that report."));
+			}
+		}
+		for (long id : List.of(reportId, Long.MAX_VALUE)) {
+			mvc.perform(get("/api/v1/reports/" + id).with(principal(otherSellerId, "SELLER")))
+					.andExpect(status().isNotFound())
+					.andExpect(jsonPath("$.code").value("REPORT_NOT_FOUND"))
+					.andExpect(jsonPath("$.detail").value("We couldn't find that report."));
+		}
+		mvc.perform(get("/api/v1/analyses/" + analysisId).with(principal(buyerId, "BUYER")))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.analysisId").value(analysisId));
+	}
+
+	@Test
+	void hidesInaccessibleReportAndHistoryWithTheSameResponseAsMissingIds() throws Exception {
+		mvc.perform(get("/analyses/" + analysisId + "/report").with(principal(buyerId, "BUYER")))
+				.andExpect(status().isOk()).andExpect(content().string(containsString("GHSA-1234")));
+		mvc.perform(get("/projects/" + projectId + "/analyses").with(principal(buyerId, "BUYER")))
+				.andExpect(status().isOk()).andExpect(content().string(containsString("/analyses/" + analysisId + "/report")));
+		for (long id : List.of(analysisId, Long.MAX_VALUE)) {
+			mvc.perform(get("/analyses/" + id + "/report").with(principal(otherSellerId, "SELLER")))
+					.andExpect(status().isNotFound())
+					.andExpect(content().string(containsString("find that report.")))
+					.andExpect(content().string(not(containsString("GHSA-1234"))));
+		}
+		mvc.perform(get("/projects/" + projectId + "/analyses").with(principal(otherSellerId, "SELLER")))
+				.andExpect(status().isNotFound())
+				.andExpect(content().string(not(containsString("Report Demo"))));
+	}
+
+	@Test
+	void includesRecentScansForOlderProjectsAndShowsQualityOnlyToAuthorizedActors() throws Exception {
+		ProjectService projects = app.getBean(ProjectService.class);
+		ProjectActor seller = new ProjectActor(sellerId, Set.of("SELLER"));
+		for (int index = 1; index <= 51; index++) {
+			projects.create(seller, "https://github.com/octo/later-" + index, "Later project " + index, null);
+		}
+		String reportLink = "/analyses/" + analysisId + "/report";
+		mvc.perform(get("/dashboard").with(principal(sellerId, "SELLER")))
+				.andExpect(status().isOk()).andExpect(content().string(containsString(reportLink)))
+				.andExpect(content().string(containsString("1 finding · 1 major")));
+		mvc.perform(get("/dashboard").with(principal(buyerId, "BUYER")))
+				.andExpect(status().isOk()).andExpect(content().string(containsString(reportLink)))
+				.andExpect(content().string(containsString("1 finding · 1 major")));
+		mvc.perform(get("/dashboard").with(principal(otherSellerId, "SELLER")))
+				.andExpect(status().isOk()).andExpect(content().string(not(containsString(reportLink))))
+				.andExpect(content().string(not(containsString("1 finding · 1 major"))));
+	}
+
+	@Test
+	void distinguishesCappedCompletePartialUnsupportedAndFailedQuality() throws Exception {
+		ProjectService projects = app.getBean(ProjectService.class);
+		AnalysisPersistenceService persistence = app.getBean(AnalysisPersistenceService.class);
+		ProjectActor owner = new ProjectActor(otherSellerId, Set.of("SELLER"));
+		PolicySnapshot policy = new PolicySnapshot(1L, "Default Release Policy v1", 0, 2, 5, 10, true);
+		for (ScanOutcome outcome : ScanOutcome.values()) {
+			long sample = projects.create(owner, "https://github.com/octo/quality-" + outcome.name().toLowerCase(Locale.ROOT),
+					outcome.name() + " sample", null).getId();
+			long runId = persistence.createQueuedRun(sample, otherSellerId, policy).getId();
+			persistence.markRunning(runId);
+			persistence.recordCommitSha(runId, SHA);
+			boolean hasFindings = outcome == ScanOutcome.SUCCESS;
+			List<QualityFinding> findings = hasFindings
+					? List.of(new QualityFinding("src/Sample.java", "EmptyCatchBlock", 12, 2, "Empty catch"))
+					: List.of();
+			Instant now = Instant.now();
+			persistence.completeRun(runId, List.of(new AnalysisResult(ScanType.QUALITY, outcome, "PMD", "7.29.0",
+					hasFindings ? 650 : 0, outcome.name(), "fixture coverage", null, now, now, List.of(), findings,
+					List.of())), new ReleaseAssessment(Decision.INCOMPLETE, List.of()));
+		}
+		mvc.perform(get("/dashboard").with(principal(otherSellerId, "SELLER")))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("650 findings · 1 major in retained results")))
+				.andExpect(content().string(containsString("Partial coverage")))
+				.andExpect(content().string(containsString("No supported Java source")))
+				.andExpect(content().string(containsString("PMD failed")))
+				.andExpect(content().string(not(containsString(">0 findings"))));
 	}
 
 	private static org.springframework.test.web.servlet.request.RequestPostProcessor principal(long id, String role) {

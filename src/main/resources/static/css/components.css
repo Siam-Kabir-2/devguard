@@ -107,6 +107,11 @@ textarea:focus-visible,
 .status-info { background: var(--dg-info-bg); color: var(--dg-info); }
 .status-neutral { background: var(--dg-neutral-bg); color: var(--dg-neutral); }
 
+/* Keep visually hidden table labels inside their horizontal scroll container. */
+.table-responsive {
+    position: relative;
+}
+
 .data-table {
     margin-bottom: 0;
     font-size: .9rem;
