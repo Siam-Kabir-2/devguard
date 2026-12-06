@@ -44,13 +44,14 @@
             <div class="col">
                 <section id="reports" class="workspace-panel h-100" aria-labelledby="reports-heading">
                     <h2 id="reports-heading">Scan reports</h2>
-                    <p>No scans to review.</p>
+                    <p>Review saved scans, findings, and release decisions.</p>
+                    <a class="btn btn-outline-secondary btn-sm mt-3" th:href="@{/dashboard#dash-scans}">Open recent scans</a>
                 </section>
             </div>
             <div class="col">
                 <section id="policies" class="workspace-panel h-100" aria-labelledby="policies-heading">
                     <h2 id="policies-heading">Release policies</h2>
-                    <p>No release policies configured.</p>
+                    <p>Policies set the thresholds for release decisions. A report shows the policy and gate results used for that scan.</p>
                 </section>
             </div>
         </div>
