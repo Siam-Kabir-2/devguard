@@ -21,9 +21,21 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:?Set POSTGRES_DB in .env}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      DEVGUARD_QUALITY_ALLOWED_ROOT: /var/lib/devguard/scans
+      DEVGUARD_SESSION_COOKIE_SECURE: ${DEVGUARD_SESSION_COOKIE_SECURE:-false}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    volumes:
+      - devguard-scans:/var/lib/devguard/scans
     depends_on:
       db:
         condition: service_healthy
 
 volumes:
   postgres-data:
+  devguard-scans:
