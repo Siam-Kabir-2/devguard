@@ -112,6 +112,36 @@ class AnalysisStrategiesTest {
 	}
 
 	@Test
+	void qualityStrategyCarriesUncappedMajorCountWhenFindingsAreTruncated() {
+		// Display list truncated to 2 major findings while PMD reported 4 major findings in total.
+		QualityScanResult truncatedPmd = new QualityScanResult(
+				QualityScanOutcome.SUCCESS,
+				List.of(
+						new QualityFinding("src/A.java", "HardCodedCryptoKey", 10, 1, "Key 1"),
+						new QualityFinding("src/B.java", "EmptyCatchBlock", 20, 2, "Catch 2")),
+				new QualityCoverage(4, 4, 0, 0, 4, 4, true),
+				new QualityToolInfo("PMD", "7.29.0", "rulesets/devguard/java.xml#1"),
+				NOW, NOW.plusSeconds(1), null);
+		given(qualityProvider.analyze(workspace)).willReturn(truncatedPmd);
+
+		AnalysisResult qualityResult = new QualityAnalysisStrategy(qualityProvider).execute(context());
+		assertThat(qualityResult.majorQualityCount()).isEqualTo(4);
+
+		// Retained list (2) <= maxMajor (3) and total (4) <= maxTotal (10), yet uncapped major (4) > 3 => NOT_READY.
+		AnalysisResult depOk = new AnalysisResult(ScanType.DEPENDENCY, ScanOutcome.SUCCESS, "OSV", "v1", 0,
+				"ok", "1", null, NOW, NOW, List.of(), List.of(), List.of());
+		AnalysisResult pipeOk = new AnalysisResult(ScanType.PIPELINE, ScanOutcome.SUCCESS, "CI", "1", 1,
+				"ok", "1", null, NOW, NOW, List.of(), List.of(),
+				List.of(new WorkflowRunEvidence(1L, "CI", SHA, "completed", "success",
+						"https://github.com/octo/demo/actions/runs/1", NOW, NOW)));
+		PolicySnapshot policy = new PolicySnapshot(1L, "Cap Check v1", 0, 2, 3, 10, true);
+		com.devguard.policy.ReleaseAssessment assessment = new com.devguard.policy.ReleasePolicyEvaluator()
+				.evaluate(policy, AnalysisFacade.toEvaluationInput(List.of(depOk, qualityResult, pipeOk)));
+
+		assertThat(assessment.decision()).isEqualTo(com.devguard.reportview.Decision.NOT_READY);
+	}
+
+	@Test
 	void pipelineStrategyMapsUnknownNoRunsToUnsupportedAndInProgressToPartial() {
 		given(pipelineProvider.fetchWorkflowEvidence(new GitHubRepository("octo", "demo"), SHA))
 				.willReturn(new PipelineEvidence(SHA, PipelineOutcome.UNKNOWN, List.of(), "NO_WORKFLOW_RUNS", "None", NOW));

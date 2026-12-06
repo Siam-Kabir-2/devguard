@@ -38,12 +38,16 @@ public class QualityAnalysisStrategy implements AnalysisStrategy {
 		String toolName = raw.tool() != null ? truncate(raw.tool().name(), 64) : "PMD";
 		String toolVersion = raw.tool() != null ? truncate(raw.tool().version(), 64) : null;
 
+		int retainedMajor = (int) raw.findings().stream().filter(f -> f.priority() <= 2).count();
+		int majorFindings = Math.max(cov.majorFindings(), retainedMajor);
+
 		return new AnalysisResult(
 				ScanType.QUALITY,
 				outcome,
 				toolName,
 				toolVersion,
 				cov.totalFindings(),
+				majorFindings,
 				note,
 				coverageSummary,
 				truncate(raw.failureCode(), 64),
