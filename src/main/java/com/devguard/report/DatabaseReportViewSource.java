@@ -2,8 +2,10 @@ package com.devguard.report;
 
 import com.devguard.analysis.AnalysisRun;
 import com.devguard.analysis.AnalysisRunRepository;
+import com.devguard.analysis.AnalysisRunRepository.VisibleAnalysis;
 import com.devguard.analysis.PipelineRunRepository;
 import com.devguard.analysis.QualityFindingRepository;
+import com.devguard.analysis.QualityFindingRepository.FindingCounts;
 import com.devguard.analysis.ScanOutcome;
 import com.devguard.analysis.ScanResultEntity;
 import com.devguard.analysis.ScanResultRepository;
@@ -21,13 +23,13 @@ import com.devguard.reportview.Decision;
 import com.devguard.reportview.EvidenceSection;
 import com.devguard.reportview.GateResult;
 import com.devguard.reportview.ProjectScans;
+import com.devguard.reportview.QualitySummary;
 import com.devguard.reportview.ReportView;
 import com.devguard.reportview.ReportViewSource;
 import com.devguard.reportview.ScanPage;
 import com.devguard.reportview.VulnerabilityView;
 import com.devguard.reportview.WorkflowRunView;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -185,48 +187,39 @@ public class DatabaseReportViewSource implements ReportViewSource {
 		if (safeLimit == 0) {
 			return List.of();
 		}
-		Map<Long, String> projectNames = new LinkedHashMap<>();
-		for (Project p : projectService.list(actor, "", false, 0, 50).getContent()) {
-			projectNames.put(p.getId(), p.getDisplayName());
-		}
-		for (Project p : projectService.list(actor, "", true, 0, 50).getContent()) {
-			projectNames.putIfAbsent(p.getId(), p.getDisplayName());
-		}
-		List<AnalysisRun> recentRuns;
-		if (actor.isAdmin()) {
-			recentRuns = runs.findByOrderByRequestedAtDescIdDesc(PageRequest.of(0, safeLimit)).getContent();
-			for (AnalysisRun run : recentRuns) {
-				projectNames.computeIfAbsent(run.getProjectId(), id -> resolveProjectName(actor, id));
-			}
-		}
-		else if (projectNames.isEmpty()) {
+		List<VisibleAnalysis> recent = runs.findRecentVisible(actor.isAdmin(), actor.userId(),
+				actor.canCreateProjects(), PageRequest.of(0, safeLimit));
+		if (recent.isEmpty()) {
 			return List.of();
 		}
-		else {
-			recentRuns = runs.findByProjectIdInOrderByRequestedAtDescIdDesc(
-					projectNames.keySet(), PageRequest.of(0, safeLimit));
-		}
+		List<AnalysisRun> recentRuns = recent.stream().map(VisibleAnalysis::getAnalysis).toList();
 		Map<Long, Decision> decisions = decisionMap(recentRuns);
-		return recentRuns.stream()
-				.map(run -> new AnalysisSummary(
-						run.getId(),
-						run.getProjectId(),
-						projectNames.getOrDefault(run.getProjectId(), "Project #" + run.getProjectId()),
-						run.getStatus(),
-						decisions.get(run.getId()),
-						run.getCommitSha(),
-						run.getRequestedAt(),
-						run.getFinishedAt()))
+		Map<Long, QualitySummary> summaries = qualitySummaries(recentRuns);
+		return recent.stream().map(row -> {
+			AnalysisRun run = row.getAnalysis();
+			return new AnalysisSummary(run.getId(), run.getProjectId(), row.getProjectName(), run.getStatus(),
+					decisions.get(run.getId()), run.getCommitSha(), run.getRequestedAt(), run.getFinishedAt(),
+					summaries.get(run.getId()));
+		})
 				.toList();
 	}
 
-	private String resolveProjectName(ProjectActor actor, long projectId) {
-		try {
-			return projectService.get(actor, projectId).getDisplayName();
+	private Map<Long, QualitySummary> qualitySummaries(List<AnalysisRun> recentRuns) {
+		List<ScanResultEntity> scans = scanResults.findByAnalysisRunIdInAndScanType(
+				recentRuns.stream().map(AnalysisRun::getId).toList(), ScanType.QUALITY);
+		if (scans.isEmpty()) {
+			return Map.of();
 		}
-		catch (ProjectNotFoundException ex) {
-			return "Project #" + projectId;
+		Map<Long, FindingCounts> counts = qualityFindings.countRetainedByScan(
+				scans.stream().map(ScanResultEntity::getId).toList()).stream()
+				.collect(Collectors.toMap(FindingCounts::getScanId, Function.identity()));
+		Map<Long, QualitySummary> summaries = new HashMap<>();
+		for (ScanResultEntity scan : scans) {
+			FindingCounts count = counts.get(scan.getId());
+			summaries.put(scan.getAnalysisRunId(), new QualitySummary(scan.getOutcome(), scan.getTotalCount(),
+					count == null ? 0 : count.getRetained(), count == null ? 0 : count.getMajor()));
 		}
+		return summaries;
 	}
 
 	private Map<Long, Decision> decisionMap(List<AnalysisRun> list) {
