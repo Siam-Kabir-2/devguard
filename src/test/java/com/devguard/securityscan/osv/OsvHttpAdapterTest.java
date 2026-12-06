@@ -33,6 +33,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -185,14 +186,71 @@ class OsvHttpAdapterTest {
 		assertThat(result.withdrawnAdvisories()).isZero();
 	}
 
-	@Test
-	void inconsistentAdvisoryRevisionPreventsConflatingDifferentRecords() {
-		reply(200, "{\"results\":[{\"vulns\":[{\"id\":\"OSV-TEST-1\",\"modified\":\"2025-08-01T00:00:00Z\"}]}]}");
+	@ParameterizedTest
+	@CsvSource({
+		"2026-09-10T03:50:19.619589Z, 2026-09-10T03:50:19.619589743Z",
+		"2026-09-10T03:50:19.619Z, 2026-09-10T03:50:19.619000743Z",
+		"2026-09-10T03:50:19Z, 2026-09-10T03:50:19.000000743Z"
+	})
+	void acceptsCommonsIoAdvisoryWhenBatchTruncatesTheDetailRevisionToMicroseconds(
+			String batchRevision, String detailRevision) {
+		var coordinate = new MavenCoordinate("commons-io", "commons-io", "2.11.0");
 		reply(200, """
-				{"id":"OSV-TEST-1","modified":"2025-08-02T00:00:00Z",
+				{"results":[{"vulns":[{"id":"GHSA-78wr-2p64-hpwj","modified":"%s"}]}]}
+				""".formatted(batchRevision));
+		reply(200, """
+				{"id":"GHSA-78wr-2p64-hpwj","modified":"%s",
+				 "aliases":["CVE-2024-47554"],
+				 "severity":[{"type":"CVSS_V3","score":"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"}],
+				 "affected":[{"package":{"ecosystem":"Maven","name":"commons-io:commons-io"},
+				              "ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"2.0"},{"fixed":"2.14.0"}]}]}]}
+				""".formatted(detailRevision));
+
+		var result = adapter().lookup(Set.of(coordinate));
+
+		assertThat(result.checked()).containsExactly(coordinate);
+		assertThat(result.problems()).isEmpty();
+		assertThat(result.findings()).singleElement().satisfies(finding -> {
+			assertThat(finding.coordinate()).isEqualTo(coordinate);
+			assertThat(finding.advisoryId()).isEqualTo("GHSA-78wr-2p64-hpwj");
+			assertThat(finding.severity().level()).isEqualTo(VulnerabilityFinding.Level.HIGH);
+			assertThat(finding.severity().score()).isEqualTo(7.5);
+			assertThat(finding.fixedVersions()).containsExactly("2.14.0");
+		});
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+		"2025-08-01T00:00:00Z, 2025-08-02T00:00:00Z",
+		"2026-09-10T03:50:19.619590Z, 2026-09-10T03:50:19.619589999Z",
+		"2026-09-10T03:50:19.619589Z, 2026-09-10T03:50:19.619590Z",
+		"2026-09-10T03:50:19.619589742Z, 2026-09-10T03:50:19.619589743Z",
+		"2026-09-10T03:50:19.619589743Z, 2026-09-10T03:50:19.619589Z",
+		"2026-09-10T03:50:19Z, 2026-09-10T03:50:19.619589743Z"
+	})
+	void inconsistentAdvisoryRevisionPreventsConflatingDifferentRecords(String batchRevision, String detailRevision) {
+		reply(200, """
+				{"results":[{"vulns":[{"id":"OSV-TEST-1","modified":"%s"}]}]}
+				""".formatted(batchRevision));
+		reply(200, """
+				{"id":"OSV-TEST-1","modified":"%s",
 				 "affected":[{"package":{"ecosystem":"Maven","name":"org.example:first"}}]}
-				""");
+				""".formatted(detailRevision));
 		var result = adapter().lookup(Set.of(FIRST));
+		assertThat(result.checked()).isEmpty();
+		assertThat(result.findings()).isEmpty();
+		assertThat(result.problems()).containsExactly(Problem.OSV_INVALID_RESPONSE);
+	}
+
+	@Test
+	void rejectsAMissingDetailRevisionWhenTheBatchSuppliedOne() {
+		reply(200, """
+				{"results":[{"vulns":[{"id":"OSV-TEST-1","modified":"2026-09-10T03:50:19.619589Z"}]}]}
+				""");
+		reply(200, detail(ID, "first"));
+
+		var result = adapter().lookup(Set.of(FIRST));
+
 		assertThat(result.checked()).isEmpty();
 		assertThat(result.findings()).isEmpty();
 		assertThat(result.problems()).containsExactly(Problem.OSV_INVALID_RESPONSE);
