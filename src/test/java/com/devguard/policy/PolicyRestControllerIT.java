@@ -24,8 +24,13 @@ import com.devguard.user.RoleRepository;
 import com.devguard.user.UserAccount;
 import com.devguard.user.UserAccountRepository;
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -177,6 +182,40 @@ class PolicyRestControllerIT {
 				.with(principal(adminId, "ADMIN")))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("DEFAULT_POLICY_REQUIRED"));
+	}
+
+	@Test
+	void concurrentUpdatesOfTheSamePolicyRevisionCreateOnlyOneSuccessor() throws Exception {
+		MvcResult created = mvc.perform(post("/api/v1/policies")
+				.with(csrf()).with(principal(adminId, "ADMIN"))
+				.contentType(MediaType.APPLICATION_JSON).content("""
+						{"name":"Concurrent thresholds","maxCriticalVulnerabilities":0,"maxHighVulnerabilities":2,
+						 "maxMajorQualityIssues":5,"maxTotalQualityIssues":10}
+						"""))
+				.andExpect(status().isCreated()).andReturn();
+		long policyId = JSON.readTree(created.getResponse().getContentAsString()).path("id").asLong();
+		CountDownLatch start = new CountDownLatch(1);
+		Callable<MvcResult> update = () -> {
+			assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
+			return mvc.perform(patch("/api/v1/policies/" + policyId)
+					.with(csrf()).with(principal(adminId, "ADMIN"))
+					.contentType(MediaType.APPLICATION_JSON).content("{\"maxHighVulnerabilities\":1}"))
+					.andReturn();
+		};
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			var first = executor.submit(update);
+			var second = executor.submit(update);
+			start.countDown();
+			var outcomes = List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS));
+			assertThat(outcomes).extracting(result -> result.getResponse().getStatus())
+					.containsExactlyInAnyOrder(200, 409);
+			MvcResult conflict = outcomes.stream().filter(result -> result.getResponse().getStatus() == 409)
+					.findFirst().orElseThrow();
+			assertThat(JSON.readTree(conflict.getResponse().getContentAsString()).path("code").asText())
+					.isEqualTo("POLICY_INACTIVE");
+		}
+		assertThat(app.getBean(ReleasePolicyRepository.class).findByNameIgnoreCaseOrderByVersionDesc("Concurrent thresholds"))
+				.extracting(ReleasePolicy::getVersion).containsExactly(2, 1);
 	}
 
 	@Test
