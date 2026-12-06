@@ -106,6 +106,16 @@ After stopping the application, stop your own local cluster from the shell where
 
 For Compose, copy `.env.example` to `.env` and set a private PostgreSQL password. Run `docker compose config --quiet`, then `docker compose up --build`, `docker compose ps`, and `docker compose down` when finished. Compose uses its own PostgreSQL volume and an internal database hostname. The host application uses the JDBC variables shown above. Configure Docker's storage separately if its images and volumes must live on D:. Preserve database volumes and take backups before any destructive migration or reset.
 
+## Production deployment handoff
+
+Shawon owns the Oracle Cloud VPS deployment in [Issue #14](https://github.com/Siam-Kabir-2/devguard/issues/14). The release workflow runs the required `build-and-test` check for PRs and pushes to `develop` and `main`. Deploy the specific release commit only after its `main` build passes.
+
+- Terminate HTTPS at Nginx. Keep the app reachable only from the reverse proxy and keep PostgreSQL on a private interface or container network.
+- Configure Nginx to set the original host and HTTPS scheme and replace client-supplied forwarding headers. Enable Spring Boot's forwarded-header processing in the VPS environment once the proxy boundary enforces this. Set `DEVGUARD_SESSION_COOKIE_SECURE=true` and verify login redirects and session cookies through the public URL.
+- Run the default PostgreSQL-backed profile with credentials supplied by the VPS runtime. Keep PostgreSQL data in a persistent volume, back it up, and verify Flyway startup and data retention after a restart.
+
+For deployment acceptance, record the deployed commit SHA, public HTTPS URL, health check, and a successful login, project scan, and stored report.
+
 ## Verify with PostgreSQL
 
 Run full verification with a disposable PostgreSQL 17 instance on loopback. Use the local PostgreSQL steps above with a separate data directory and port, and create a database named `devguard_test` instead of `devguard`. The test user needs permission to create schemas. The test schemas live for the lifetime of the disposable database.
