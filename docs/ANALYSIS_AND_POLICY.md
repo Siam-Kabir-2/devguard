@@ -41,4 +41,6 @@ An explicit project assignment follows the latest active revision of the assigne
 
 ## UI Wiring (`DatabaseReportViewSource`)
 
-`DatabaseReportViewSource` is the `@Primary` `ReportViewSource` (`!starter & !fixtures`), supplying real PostgreSQL scan history, report gates/evidence, and dashboard summaries while enforcing `ProjectService.resolveAccess` on every read.
+`DatabaseReportViewSource` is the `@Primary` `ReportViewSource` (`!starter & !fixtures`). It checks project access for report and history reads and joins visible projects when selecting recent runs for the dashboard.
+
+The dashboard shows OSV and PMD evidence for each authorized recent run. A complete OSV scan displays its saved finding count. Partial, unsupported, failed and pending results retain separate labels so coverage gaps cannot appear as clean scans. Follow the run link to see detailed evidence and coverage.

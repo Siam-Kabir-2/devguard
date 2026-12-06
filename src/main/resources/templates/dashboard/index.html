@@ -70,7 +70,8 @@
                 <h3>No scans to show</h3>
                 <p>Start a scan from a project. Its status and decision will be listed here.</p>
             </div>
-            <div class="table-responsive" th:unless="${#lists.isEmpty(scans)}">
+            <div class="table-responsive" role="region" tabindex="0" aria-labelledby="dash-scans"
+                 th:unless="${#lists.isEmpty(scans)}">
                 <table class="table data-table align-middle">
                     <caption class="visually-hidden">Your most recent scans</caption>
                     <thead>
@@ -79,6 +80,7 @@
                             <th scope="col">Project</th>
                             <th scope="col">Status</th>
                             <th scope="col">Decision</th>
+                            <th scope="col">Vulnerabilities (OSV)</th>
                             <th scope="col">Code quality (PMD)</th>
                             <th scope="col">Commit</th>
                             <th scope="col">Requested</th>
@@ -87,7 +89,7 @@
                     <tbody>
                         <tr th:each="scan : ${scans}">
                             <th scope="row"><a th:href="@{/analyses/{id}/report(id=${scan.id})}" th:text="|#${scan.id}|">#1</a></th>
-                            <td class="cell-wrap" th:text="${scan.projectName}">Project</td>
+                            <td class="cell-wrap scan-project" th:text="${scan.projectName}">Project</td>
                             <td><span th:replace="~{fragments/scan :: status(${scan.status})}"></span></td>
                             <td>
                                 <th:block th:if="${scan.decision != null}">
@@ -95,9 +97,11 @@
                                 </th:block>
                                 <span class="text-muted" th:if="${scan.decision == null}">No decision yet</span>
                             </td>
+                            <td class="cell-wrap" th:text="${scan.dependencyLabel}">Not evaluated</td>
                             <td class="cell-wrap" th:text="${scan.qualityLabel}">Not evaluated</td>
                             <td>
-                                <code class="sha" th:if="${scan.commitSha != null}" th:text="${scan.shortSha}">a1a1a1a</code>
+                                <code class="sha text-nowrap" th:if="${scan.commitSha != null}"
+                                      th:text="${scan.shortSha}">a1a1a1a</code>
                                 <span class="text-muted" th:if="${scan.commitSha == null}">Not pinned</span>
                             </td>
                             <td><time th:datetime="${scan.requestedAt}" th:text="${scan.requestedAt}">2026-12-04T09:00:00Z</time></td>

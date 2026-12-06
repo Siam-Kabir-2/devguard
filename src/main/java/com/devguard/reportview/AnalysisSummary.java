@@ -5,11 +5,11 @@ import java.util.Objects;
 
 /** One row in a scan list. */
 public record AnalysisSummary(long id, long projectId, String projectName, ScanStatus status, Decision decision,
-		String commitSha, Instant requestedAt, Instant finishedAt, QualitySummary quality) {
+		String commitSha, Instant requestedAt, Instant finishedAt, QualitySummary quality, String dependencyEvidence) {
 
 	public AnalysisSummary(long id, long projectId, String projectName, ScanStatus status, Decision decision,
 			String commitSha, Instant requestedAt, Instant finishedAt) {
-		this(id, projectId, projectName, status, decision, commitSha, requestedAt, finishedAt, null);
+		this(id, projectId, projectName, status, decision, commitSha, requestedAt, finishedAt, null, null);
 	}
 
 	public AnalysisSummary {
@@ -24,9 +24,14 @@ public record AnalysisSummary(long id, long projectId, String projectName, ScanS
 	}
 
 	public String getQualityLabel() {
-		if (quality != null) {
-			return quality.label();
-		}
+		return quality == null ? unavailableEvidenceLabel() : quality.label();
+	}
+
+	public String getDependencyLabel() {
+		return dependencyEvidence == null ? unavailableEvidenceLabel() : dependencyEvidence;
+	}
+
+	private String unavailableEvidenceLabel() {
 		return status.isActive() ? "Pending" : "Not evaluated";
 	}
 }

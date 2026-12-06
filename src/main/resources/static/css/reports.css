@@ -62,6 +62,10 @@
     overflow-wrap: anywhere;
 }
 
+.scan-project {
+    min-width: 8rem;
+}
+
 .start-scan {
     display: grid;
     justify-items: end;

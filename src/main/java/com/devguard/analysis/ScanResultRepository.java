@@ -7,5 +7,5 @@ public interface ScanResultRepository extends JpaRepository<ScanResultEntity, Lo
 
 	List<ScanResultEntity> findByAnalysisRunIdOrderByIdAsc(Long analysisRunId);
 
-	List<ScanResultEntity> findByAnalysisRunIdInAndScanType(List<Long> analysisRunIds, ScanType scanType);
+	List<ScanResultEntity> findByAnalysisRunIdInAndScanTypeIn(List<Long> analysisRunIds, List<ScanType> scanTypes);
 }
