@@ -290,6 +290,7 @@ class ReportRestControllerIT {
 		mvc.perform(get("/dashboard").with(principal(ownerId, "SELLER")))
 				.andExpect(status().isOk())
 				.andExpect(content().string(containsString("Vulnerabilities (OSV)")))
+				.andExpect(content().string(containsString("role=\"region\" tabindex=\"0\" aria-labelledby=\"dash-scans\"")))
 				.andExpect(content().string(containsString(">0 findings</td>")))
 				.andExpect(content().string(containsString(">1 finding · partial coverage</td>")))
 				.andExpect(content().string(containsString(">Unsupported dependencies</td>")))
