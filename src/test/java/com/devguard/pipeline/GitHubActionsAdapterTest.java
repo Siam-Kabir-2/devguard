@@ -6,6 +6,7 @@ import com.devguard.project.GitHubRepository;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -147,6 +148,20 @@ class GitHubActionsAdapterTest {
 		assertThat(timedOut.failureCode()).isEqualTo("UPSTREAM_TIMEOUT");
 	}
 
+	@Test
+	void mapsStalledWorkflowResponseBodyAfterHeadersToUpstreamTimeout() {
+		replies.add(new StubReply(
+				200,
+				"{\"total_count\":1,".getBytes(StandardCharsets.UTF_8),
+				"\"workflow_runs\":[]}".getBytes(StandardCharsets.UTF_8),
+				0,
+				700));
+
+		PipelineEvidence stalled = adapter(Duration.ofMillis(150)).fetchWorkflowEvidence(REPO, SHA);
+		assertThat(stalled.outcome()).isEqualTo(PipelineOutcome.FAILED);
+		assertThat(stalled.failureCode()).isEqualTo("UPSTREAM_TIMEOUT");
+	}
+
 	private GitHubActionsAdapter adapter(Duration timeout) {
 		GitHubProperties properties = new GitHubProperties(null, timeout, timeout, timeout,
 				1024 * 1024, 1024 * 1024, 100, 10, 20);
@@ -155,29 +170,53 @@ class GitHubActionsAdapterTest {
 
 	private void serve(HttpExchange exchange) throws IOException {
 		StubReply reply = replies.poll();
-		if (reply == null) {
-			exchange.sendResponseHeaders(500, -1);
+		try {
+			if (reply == null) {
+				exchange.sendResponseHeaders(500, -1);
+				return;
+			}
+			sleepQuietly(reply.delayMs());
+			byte[] body = reply.body();
+			byte[] tail = reply.tail() != null ? reply.tail() : new byte[0];
+			exchange.sendResponseHeaders(reply.status(), body.length + tail.length);
+			OutputStream out = exchange.getResponseBody();
+			out.write(body);
+			out.flush();
+			sleepQuietly(reply.bodyDelayMs());
+			if (tail.length > 0) {
+				try {
+					out.write(tail);
+					out.flush();
+				}
+				catch (IOException ignored) {
+					// Client closed connection on body timeout.
+				}
+			}
+		}
+		finally {
 			exchange.close();
+		}
+	}
+
+	private static void sleepQuietly(long delayMs) {
+		if (delayMs <= 0) {
 			return;
 		}
-		if (reply.delayMs() > 0) {
-			try {
-				Thread.sleep(reply.delayMs());
-			}
-			catch (InterruptedException ex) {
-				Thread.currentThread().interrupt();
-			}
+		try {
+			Thread.sleep(delayMs);
 		}
-		byte[] body = reply.body();
-		exchange.sendResponseHeaders(reply.status(), body.length);
-		exchange.getResponseBody().write(body);
-		exchange.close();
+		catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+		}
 	}
 
 	private static StubReply reply(int status, String json) {
 		return new StubReply(status, json.getBytes(StandardCharsets.UTF_8), 0);
 	}
 
-	private record StubReply(int status, byte[] body, long delayMs) {
+	private record StubReply(int status, byte[] body, byte[] tail, long delayMs, long bodyDelayMs) {
+		StubReply(int status, byte[] body, long delayMs) {
+			this(status, body, null, delayMs, 0);
+		}
 	}
 }
