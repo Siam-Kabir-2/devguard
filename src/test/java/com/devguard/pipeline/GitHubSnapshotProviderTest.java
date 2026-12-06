@@ -202,6 +202,36 @@ class GitHubSnapshotProviderTest {
 		}
 	}
 
+	@Test
+	void requestsShaAcceptHeaderAndAcceptsPlainTextCommitShaResponse() throws IOException {
+		byte[] zipBytes = buildSampleZip();
+		replies.add(jsonReply(200, """
+				{"private":false,"archived":false,"default_branch":"main","name":"demo","owner":{"login":"octo"}}
+				"""));
+		replies.add(bytesReply(200, (SHA.toUpperCase() + "\n").getBytes(StandardCharsets.UTF_8)));
+		replies.add(bytesReply(200, zipBytes));
+
+		GitHubSnapshotProvider provider = provider(Duration.ofSeconds(2), 1024 * 1024);
+		try (RepositorySnapshot snapshot = provider.fetchSnapshot(REPO, null)) {
+			assertThat(snapshot.commitSha()).isEqualTo(SHA);
+		}
+
+		List<CapturedRequest> captured = List.copyOf(requests);
+		assertThat(captured).hasSize(3);
+		assertThat(captured.get(0).acceptHeader()).isEqualTo(GitHubHttpTransport.ACCEPT_JSON);
+		assertThat(captured.get(1).acceptHeader()).isEqualTo(GitHubHttpTransport.ACCEPT_SHA);
+
+		// Non-JSON / non-40-hex commit payload must still map to INVALID_RESPONSE
+		replies.add(jsonReply(200, """
+				{"private":false,"archived":false,"default_branch":"main","name":"demo","owner":{"login":"octo"}}
+				"""));
+		replies.add(bytesReply(200, "invalid-sha".getBytes(StandardCharsets.UTF_8)));
+		assertThatThrownBy(() -> provider.fetchSnapshot(REPO, "main"))
+				.isInstanceOf(PipelineException.class)
+				.extracting("failureCode")
+				.isEqualTo(FailureCode.INVALID_RESPONSE);
+	}
+
 	private GitHubSnapshotProvider provider(Duration timeout, long maxArchiveBytes) {
 		GitHubProperties properties = new GitHubProperties(null, timeout, timeout, timeout,
 				maxArchiveBytes, 1024 * 1024, 100, 10, 20);
@@ -222,7 +252,8 @@ class GitHubSnapshotProviderTest {
 	private void serve(HttpExchange exchange) throws IOException {
 		requests.add(new CapturedRequest(
 				exchange.getRequestURI().toString(),
-				exchange.getRequestHeaders().getFirst("Authorization")));
+				exchange.getRequestHeaders().getFirst("Authorization"),
+				exchange.getRequestHeaders().getFirst("Accept")));
 		StubReply reply = replies.poll();
 		try {
 			if (reply == null) {
@@ -302,7 +333,7 @@ class GitHubSnapshotProviderTest {
 		return new StubReply(302, null, location, null, 0);
 	}
 
-	private record CapturedRequest(String path, String authHeader) {
+	private record CapturedRequest(String path, String authHeader, String acceptHeader) {
 	}
 
 	private record StubReply(
