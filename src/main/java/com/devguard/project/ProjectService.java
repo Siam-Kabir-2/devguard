@@ -66,7 +66,7 @@ public class ProjectService {
 		}
 	}
 
-	@Transactional(readOnly = true)
+	@Transactional(readOnly = true, noRollbackFor = ProjectNotFoundException.class)
 	public Project get(ProjectActor actor, long id) {
 		Project project = find(id);
 		if (!canRead(actor, project)) {
@@ -112,7 +112,7 @@ public class ProjectService {
 		}
 	}
 
-	@Transactional(readOnly = true)
+	@Transactional(readOnly = true, noRollbackFor = ProjectNotFoundException.class)
 	public ProjectAccess resolveAccess(ProjectActor actor, long id) {
 		Project project = get(actor, id);
 		return new ProjectAccess(project.getId(), project.getOwnerId(), project.getRepositoryUrl(),
