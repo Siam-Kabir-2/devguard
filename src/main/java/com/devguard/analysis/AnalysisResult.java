@@ -14,6 +14,7 @@ public record AnalysisResult(
 		String toolName,
 		String toolVersion,
 		int totalCount,
+		int majorQualityCount,
 		String note,
 		String coverageSummary,
 		String failureCode,
@@ -30,6 +31,26 @@ public record AnalysisResult(
 		vulnerabilities = vulnerabilities == null ? List.of() : List.copyOf(vulnerabilities);
 		qualityFindings = qualityFindings == null ? List.of() : List.copyOf(qualityFindings);
 		workflowRuns = workflowRuns == null ? List.of() : List.copyOf(workflowRuns);
+		int retainedMajor = (int) qualityFindings.stream().filter(f -> f.priority() <= 2).count();
+		majorQualityCount = Math.max(majorQualityCount, retainedMajor);
+	}
+
+	public AnalysisResult(
+			ScanType scanType,
+			ScanOutcome outcome,
+			String toolName,
+			String toolVersion,
+			int totalCount,
+			String note,
+			String coverageSummary,
+			String failureCode,
+			Instant startedAt,
+			Instant completedAt,
+			List<VulnerabilityItem> vulnerabilities,
+			List<QualityFinding> qualityFindings,
+			List<WorkflowRunEvidence> workflowRuns) {
+		this(scanType, outcome, toolName, toolVersion, totalCount, 0, note, coverageSummary, failureCode,
+				startedAt, completedAt, vulnerabilities, qualityFindings, workflowRuns);
 	}
 
 	public int criticalVulnerabilityCount() {
@@ -42,10 +63,6 @@ public record AnalysisResult(
 
 	public int unknownSeverityCount() {
 		return (int) vulnerabilities.stream().filter(v -> "UNKNOWN".equalsIgnoreCase(v.severity())).count();
-	}
-
-	public int majorQualityCount() {
-		return (int) qualityFindings.stream().filter(f -> f.priority() <= 2).count();
 	}
 
 	public boolean anyWorkflowFailed() {
