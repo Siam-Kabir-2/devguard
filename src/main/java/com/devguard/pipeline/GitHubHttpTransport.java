@@ -100,7 +100,23 @@ final class GitHubHttpTransport {
 		throw mapErrorStatus(status, response, notFoundCode);
 	}
 
+	/** Writes to a private temporary destination and removes it if the download fails. */
 	void downloadArchive(String relativePath, Path destinationFile) {
+		try {
+			downloadToFile(relativePath, destinationFile);
+		}
+		catch (RuntimeException failure) {
+			try {
+				Files.deleteIfExists(destinationFile);
+			}
+			catch (IOException cleanupFailure) {
+				failure.addSuppressed(cleanupFailure);
+			}
+			throw failure;
+		}
+	}
+
+	private void downloadToFile(String relativePath, Path destinationFile) {
 		URI current = apiOrigin.resolve(relativePath);
 		long deadlineNanos = deadlineFrom(properties.archiveTimeout());
 		boolean sendAuth = true;
@@ -125,27 +141,19 @@ final class GitHubHttpTransport {
 				continue;
 			}
 			if (status == 200) {
-				try {
-					withBodyDeadline(
-							pending,
-							deadlineNanos,
-							"Failed while downloading repository archive.",
-							body -> {
-								copyBoundedToFile(body, destinationFile, properties.maxArchiveBytes());
-								return null;
-							});
-					return;
-				}
-				catch (RuntimeException ex) {
-					deleteQuietly(destinationFile);
-					throw ex;
-				}
+				withBodyDeadline(
+						pending,
+						deadlineNanos,
+						"Failed while downloading repository archive.",
+						body -> {
+							copyBoundedToFile(body, destinationFile, properties.maxArchiveBytes());
+							return null;
+						});
+				return;
 			}
 			drainQuietly(response.body());
-			deleteQuietly(destinationFile);
 			throw mapErrorStatus(status, response, FailureCode.REPO_NOT_FOUND);
 		}
-		deleteQuietly(destinationFile);
 		throw new PipelineException(FailureCode.UPSTREAM_UNAVAILABLE, "Too many redirects from GitHub archive API.");
 	}
 
@@ -352,17 +360,6 @@ final class GitHubHttpTransport {
 		}
 		try {
 			body.close();
-		}
-		catch (IOException ignored) {
-		}
-	}
-
-	private static void deleteQuietly(Path file) {
-		if (file == null) {
-			return;
-		}
-		try {
-			Files.deleteIfExists(file);
 		}
 		catch (IOException ignored) {
 		}

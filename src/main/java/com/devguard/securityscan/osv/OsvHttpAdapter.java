@@ -8,6 +8,7 @@ import com.devguard.securityscan.osv.OsvHttpTransport.LookupException;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -165,8 +166,14 @@ public final class OsvHttpAdapter implements VulnerabilityProvider {
 		}
 	}
 
-	private static void checkRevision(Detail detail, Instant modified) throws LookupException {
-		if (modified != null && !modified.equals(detail.modified())) {
+	private static void checkRevision(Detail detail, Instant batchModified) throws LookupException {
+		if (batchModified == null) {
+			return;
+		}
+		Instant detailModified = detail.modified();
+		// OSV batch records can truncate revisions to microseconds while details retain nanoseconds.
+		if (!batchModified.equals(detailModified)
+				&& (detailModified == null || !batchModified.equals(detailModified.truncatedTo(ChronoUnit.MICROS)))) {
 			throw new LookupException(Problem.OSV_INVALID_RESPONSE);
 		}
 	}
