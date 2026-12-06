@@ -263,6 +263,7 @@ public class PmdCodeQualityProvider implements CodeQualityProvider {
 					violation.message()));
 		}
 		all.sort(ORDER);
+		int majorFindings = (int) all.stream().filter(finding -> finding.priority() <= 2).count();
 		boolean truncated = all.size() > properties.maxFindings();
 		List<QualityFinding> findings = truncated ? all.subList(0, properties.maxFindings()) : all;
 
@@ -272,7 +273,7 @@ public class PmdCodeQualityProvider implements CodeQualityProvider {
 		}
 		int analyzed = Math.max(0, inspection.files().size() - failedFiles.size());
 		QualityCoverage coverage = new QualityCoverage(inspection.javaFilesFound(), analyzed, inspection.skipped(),
-				failedFiles.size(), all.size(), truncated);
+				failedFiles.size(), all.size(), majorFindings, truncated);
 
 		boolean partial = !failedFiles.isEmpty() || inspection.skipped() > 0 || inspection.walkTruncated()
 				|| dropped > 0;

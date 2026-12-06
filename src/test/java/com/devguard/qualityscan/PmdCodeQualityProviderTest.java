@@ -167,6 +167,26 @@ class PmdCodeQualityProviderTest {
 		assertThat(result.outcome()).isEqualTo(QualityScanOutcome.SUCCESS);
 		assertThat(result.findings()).hasSize(2);
 		assertThat(result.coverage().totalFindings()).isEqualTo(5);
+		assertThat(result.coverage().majorFindings()).isEqualTo(0);
+		assertThat(result.coverage().findingsTruncated()).isTrue();
+	}
+
+	@Test
+	void truncatesFindingsButKeepsUncappedMajorCount() throws IOException {
+		write("A.java", "class A {}");
+		List<RawViolation> violations = List.of(
+				new RawViolation(absolute("A.java"), "R1", 1, 1, "m1"),
+				new RawViolation(absolute("A.java"), "R1", 2, 2, "m2"),
+				new RawViolation(absolute("A.java"), "R1", 1, 3, "m3"),
+				new RawViolation(absolute("A.java"), "R1", 2, 4, "m4"));
+
+		QualityScanResult result = provider(reporting(violations, List.of()),
+				limits(10_000, Duration.ofSeconds(5), 2)).analyze(workspace);
+
+		assertThat(result.outcome()).isEqualTo(QualityScanOutcome.SUCCESS);
+		assertThat(result.findings()).hasSize(2);
+		assertThat(result.coverage().totalFindings()).isEqualTo(4);
+		assertThat(result.coverage().majorFindings()).isEqualTo(4);
 		assertThat(result.coverage().findingsTruncated()).isTrue();
 	}
 
