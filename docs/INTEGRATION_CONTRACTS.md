@@ -13,7 +13,7 @@ These are the V4.0 agreements for feature work after the foundation merges. The 
 | `qualityscan` | Fatema, #6 | PMD findings from the supplied Java source snapshot |
 | `analysis`, `policy`, `report` | Shawon, #9 | Run lifecycle, evidence and report persistence, policy CRUD and assessment |
 | Thymeleaf views and static assets | Fatema, #4 and #13 | Shared pages, projects, report and lifecycle views |
-| Docker, CI and Render | Shawon, #10 and #14 | Build and test delivery, Compose verification and CI-gated deployment |
+| Docker, CI and Oracle VPS | Shawon, #10 and #14 | Build and test delivery, Compose verification and CI-gated VPS deployment |
 
 Keep the existing `DevguardApplication` at the package root. Group controllers, services, repositories, DTOs and adapters within their owning feature. Use subpackages when a feature grows. MVC and REST call the same application services. A feature calls another feature's documented service or interface, with no direct access to its JPA repositories. Keep framework configuration and cross-cutting error handling small. Use constructor injection and concise transactions at the application service boundary. Upstream I/O and PMD run outside database transactions.
 
