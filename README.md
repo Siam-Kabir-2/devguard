@@ -12,9 +12,9 @@ DevGuard is an integrated DevSecOps and software release readiness assessment pl
 
 - **Role-Based Access Control (`ADMIN`, `SELLER`, `BUYER`):**
   - **Visitor:** Accesses `/`, `/login`, `/register`, `/actuator/health`.
-  - **`BUYER` (Developer — default signup role):** Registers public GitHub repositories, triggers scans, grants reviewer access, and views reports for owned projects.
-  - **`SELLER` (Reviewer):** Read-only access restricted to projects explicitly shared in `project_reviewers`.
-  - **`ADMIN`:** Manages accounts/roles (`/api/v1/users/**`), creates/updates/assigns versioned release policies, and oversees all projects/reports.
+  - **`SELLER` (Project Owner — default signup role):** Registers via `/register` or `POST /api/v1/auth/register`, creates/manages owned public GitHub projects, triggers scans, grants/revokes `BUYER` reviewer access, assigns policies on owned projects, and views owned reports.
+  - **`BUYER` (Reviewer):** Read-only access restricted to projects explicitly shared in `project_reviewers`.
+  - **`ADMIN`:** Manages accounts/roles (`/api/v1/users/**`), creates/updates/deactivates/assigns versioned release policies (`/api/v1/policies/**`), and oversees all projects/reports.
 - **Pinned-Commit Scanning:** Resolves target branch heads to a 40-character SHA (`Accept: application/vnd.github.sha`), downloads a bounded archive (`BoundedZipExtractor`), and executes OSV dependency checks, embedded Java 21 PMD analysis, and GitHub Actions workflow correlation outside database transactions.
 - **Policy-Driven Release Decisions:** Evaluates Critical CVEs, High CVEs, uncapped PMD Major/Total findings, and optional/required CI workflow evidence to persist immutable `ReleaseReport` verdicts (`READY`, `NOT_READY`, `INCOMPLETE`).
 
@@ -90,12 +90,12 @@ Six REST controllers expose **29 JSON endpoints** backed by **5 scoped `@RestCon
 
 | Area | Controller(s) | Primary Endpoints / Routes | Access |
 |---|---|---|---|
-| **Authentication & Auth Pages** | `AuthRestController`, `AuthPageController`, `RegistrationPageController` | `POST /api/v1/auth/register`, `GET /api/v1/auth/me`, `GET/POST /login`, `GET/POST /register` | Public signup/login; authenticated `/me` |
-| **User Administration** | `UserAdminController` | `GET /api/v1/users`, `POST /api/v1/users`, `PATCH /api/v1/users/{id}/roles`, `PATCH /api/v1/users/{id}/status` | `ADMIN` only |
-| **Project Management** | `ProjectRestController`, `ProjectPageController` | `GET/POST /api/v1/projects`, `GET/PATCH/DELETE /api/v1/projects/{id}`, `POST/DELETE /api/v1/projects/{id}/reviewers`, `/projects/**` | Authenticated (`BUYER` owner / `SELLER` reviewer / `ADMIN`) |
-| **Release Policies** | `PolicyRestController` | `GET/POST /api/v1/policies`, `GET/PATCH/DELETE /api/v1/policies/{id}`, `GET/PUT /api/v1/projects/{id}/policy` | Authenticated read; `ADMIN` policy CRUD; owner/admin assignment |
-| **Analysis Execution** | `AnalysisRestController` | `POST /api/v1/projects/{id}/analyses`, `GET /api/v1/projects/{id}/analyses`, `GET /api/v1/analyses/{id}` | Owner/`ADMIN` trigger; authorized read |
-| **Reports & Findings** | `ReportRestController`, `ReportPageController`, `ScanHistoryController` | `GET /api/v1/analyses/{id}/report`, `GET /api/v1/analyses/{id}/gates`, `GET /api/v1/analyses/{id}/{vulnerabilities,quality,pipelines}`, `/analyses/{id}/report`, `/projects/{id}/analyses` | Authorized project viewers |
+| **Authentication & Auth Pages** | `AuthRestController`, `AuthPageController`, `RegistrationPageController` | `POST /api/v1/auth/register`, `GET /api/v1/auth/me`, `GET /login`, `GET/POST /register` | Public signup/login; authenticated `/me` |
+| **User Administration** | `UserAdminController` | `GET/POST /api/v1/users`, `GET/PATCH/DELETE /api/v1/users/{id}` | `ADMIN` only |
+| **Project Management** | `ProjectRestController`, `ProjectPageController` | `GET/POST /api/v1/projects`, `GET/PATCH/DELETE /api/v1/projects/{id}`, `PUT/DELETE /api/v1/projects/{id}/reviewers/{userId}`, `/projects/**` | Authenticated (`SELLER` owner / `BUYER` reviewer / `ADMIN`) |
+| **Release Policies** | `PolicyRestController` | `GET/POST /api/v1/policies`, `GET/PATCH/DELETE /api/v1/policies/{id}`, `GET/PUT /api/v1/projects/{projectId}/policy` | Authenticated read; `ADMIN` policy CRUD; owner/`ADMIN` assignment |
+| **Analysis Execution** | `AnalysisRestController` | `POST /api/v1/projects/{projectId}/analyses`, `GET /api/v1/projects/{projectId}/analyses`, `GET /api/v1/analyses/{analysisId}` | Owner/`ADMIN` trigger; authorized read |
+| **Reports & Findings** | `ReportRestController`, `ReportPageController`, `ScanHistoryController` | `GET /api/v1/reports/{reportId}`, `GET /api/v1/analyses/{analysisId}/report`, `GET /api/v1/analyses/{analysisId}/{vulnerabilities,quality,workflows}`, `/analyses/{id}/report`, `/projects/{id}/analyses` | Authorized project viewers |
 | **Overview & Dashboard** | `HomeController`, `DashboardController` | `GET /`, `GET /dashboard`, `GET /actuator/health` | `/` & health public; `/dashboard` authenticated |
 
 ---
@@ -140,27 +140,27 @@ Run `clean verify` against a disposable PostgreSQL 17 test database to execute b
 - **Protected Branches:** Both `main` and `develop` are protected by GitHub Repository Rulesets prohibiting direct pushes and requiring green `Foundation CI / build-and-test` checks plus teammate PR approval.
 - **GitHub Actions (`.github/workflows/foundation-ci.yml`):**
   - `build-and-test` provisions a PostgreSQL 17 service container, executes `./mvnw --batch-mode --no-transfer-progress clean verify`, asserts all 5 Failsafe XML suites ran with zero failures or skips, validates `docker compose --env-file .env.example config -q`, and verifies `docker build -t devguard:ci .`.
-  - `deploy-oracle-vps` runs automatically on pushes to `main` after `build-and-test` succeeds: connects over SSH to the Oracle VPS, checks out the exact tested `github.sha`, runs `docker compose up -d --build --remove-orphans`, and polls `http://127.0.0.1:8080/actuator/health` until `"status":"UP"`.
+  - `deploy-oracle-vps` runs automatically on pushes to `main` after `build-and-test` succeeds: validates pinned host key (`VPS_SSH_KNOWN_HOSTS`) with `StrictHostKeyChecking=yes` and required secrets (failing if missing when enabled, or skipping explicitly when `vars.ORACLE_VPS_DEPLOY_ENABLED=false`), passes `VPS_APP_DIR` and `github.sha` as data without `eval`, checks out the exact verified commit, runs `docker compose up -d --build --remove-orphans`, and polls `http://127.0.0.1:8080/actuator/health` until `"status":"UP"`.
 
 ---
 
 ## Oracle Cloud VPS Deployment & Configuration
 
-DevGuard runs in production on an **Oracle Cloud Ubuntu ARM64 (`aarch64`) VPS** under `/opt/devguard` behind **Caddy** (`https://devguard.shahidur.dev` → `127.0.0.1:8080`). All UI, REST API, and `/admin` routes share one Spring Boot runtime and `HttpOnly` session cookie.
+DevGuard runs in production on an **Oracle Cloud Ubuntu ARM64 (`aarch64`) VPS** under `/opt/devguard` behind **Caddy** (`https://devguard.shahidur.dev` → `127.0.0.1:8080`, providing automatic Let's Encrypt HTTPS in place of the earlier Nginx draft in `#14`). All UI, REST API (`/api/v1/users/**`, `/api/v1/policies/**`, `/api/v1/projects/**`, `/api/v1/analyses/**`, `/api/v1/reports/**`) routes share one Spring Boot runtime and `HttpOnly` session cookie.
 
 ### Key `.env` Configuration Variables
 
 | Variable | Purpose |
 |---|---|
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | PostgreSQL 17 database credentials (loaded strictly from `.env`, never committed). |
-| `DEVGUARD_HTTP_BIND` | Host port binding (`0.0.0.0:8080` locally, or `127.0.0.1:8080` behind Caddy/Nginx TLS). |
+| `DEVGUARD_HTTP_BIND` | Host port binding (`0.0.0.0:8080` locally, or `127.0.0.1:8080` behind Caddy TLS). |
 | `DEVGUARD_SESSION_COOKIE_SECURE` | Set `true` behind HTTPS (`false` for plain HTTP testing). |
 | `DEVGUARD_QUALITY_ALLOWED_ROOT` | Scan workspace root inside the container (`/var/lib/devguard/scans`, owned by non-root `10001:10001`). |
 | `GITHUB_TOKEN` | Optional read-only GitHub PAT to increase GitHub REST API rate limits. |
 
 ### CI/CD Repository Secrets & First Admin Bootstrap
 
-- **GitHub Secrets (`Settings -> Secrets and variables -> Actions`):** `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, optional `VPS_SSH_PORT` (default `22`), and `VPS_APP_DIR` (`/opt/devguard`).
+- **Required GitHub Secrets (`Settings -> Secrets and variables -> Actions`):** `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_SSH_KNOWN_HOSTS` (verified from the VPS host public key), and `VPS_APP_DIR` (explicit absolute path such as `/opt/devguard`). Optional: `VPS_SSH_PORT` (default `22`) and repository variable `ORACLE_VPS_DEPLOY_ENABLED=false` to disable automatic `main` deployment explicitly.
 - **First Admin Bootstrap:** After registering an initial user at `/register`, promote the account using [scripts/provision-first-admin.sql](scripts/provision-first-admin.sql).
 - **Full Operations Guide:** See [docs/DEPLOYMENT_ORACLE_VPS.md](docs/DEPLOYMENT_ORACLE_VPS.md).
 

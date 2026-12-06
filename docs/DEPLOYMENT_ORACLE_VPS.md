@@ -11,12 +11,14 @@ This document describes the production deployment architecture, configuration, a
 | **Host Server** | Oracle Cloud Ubuntu (`aarch64`) |
 | **Application Directory** | `/opt/devguard` |
 | **Primary Domain** | `https://devguard.shahidur.dev` |
-| **Reverse Proxy** | Caddy (`80`/`443` with automatic HTTPS) → `127.0.0.1:8080` |
+| **Reverse Proxy** | Caddy (`80`/`443` with automatic Let's Encrypt HTTPS) → `127.0.0.1:8080` |
 | **Application Container** | `devguard-app-1` (Eclipse Temurin 21 JRE, non-root `10001:10001`, `-XX:MaxRAMPercentage=75.0`) |
 | **Database Container** | `devguard-db-1` (PostgreSQL 17 on internal Docker network, Flyway migrations `V1`–`V5`) |
 | **Scan Workspace Volume** | `devguard-scans` mounted at `/var/lib/devguard/scans` (`DEVGUARD_QUALITY_ALLOWED_ROOT`) |
 
-> **Routing Note:** DevGuard serves all user, project, scan, report, and admin routes (`/dashboard`, `/projects`, `/analyses/...`, `/admin/...`) from a single Spring Boot + Thymeleaf application behind `https://devguard.shahidur.dev`, sharing one HTTP-only session cookie. A separate `admin.devguard.shahidur.dev` subdomain is not required.
+> **Routing Note:** DevGuard serves all user, project, scan, report, and policy/user administration routes (`/dashboard`, `/projects`, `/analyses/...`, `/api/v1/users/**`, `/api/v1/policies/**`) from a single Spring Boot + Thymeleaf application behind `https://devguard.shahidur.dev`, sharing one HTTP-only session cookie.
+>
+> **Proxy Alignment (`#14`):** Initial acceptance criteria in issue `#14` mentioned Nginx; the agreed production deployment uses **Caddy** (`80`/`443` with automatic Let's Encrypt TLS certificates) as the reverse proxy on the Oracle VPS (`systemctl is-active caddy` active, `nginx` unused/disabled).
 
 ---
 
@@ -80,21 +82,26 @@ After registering the initial user account through `/register`, promote it to `A
 
 In `.github/workflows/foundation-ci.yml`:
 1. **`build-and-test`** runs Maven `clean verify` (Surefire unit tests + all 5 PostgreSQL 17 Failsafe integration test suites), checks `docker compose` config, and builds the Docker image.
-2. **`deploy-oracle-vps`** runs on pushes to `main` after `build-and-test` succeeds:
-   - Connects via SSH to the Oracle VPS,
+2. **`deploy-oracle-vps`** runs on pushes to `main` after `build-and-test` succeeds (unless explicitly disabled by repository variable `ORACLE_VPS_DEPLOY_ENABLED=false`):
+   - Fails immediately if any required deployment secret (`VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_SSH_KNOWN_HOSTS`, `VPS_APP_DIR`) is missing,
+   - Authenticates the VPS against the pinned `VPS_SSH_KNOWN_HOSTS` key with `StrictHostKeyChecking=yes` (never running `ssh-keyscan` on the runner),
+   - Passes `VPS_APP_DIR` and `github.sha` as data (Base64 positional arguments decoded on the target host without `eval`),
    - Checks out the exact verified `github.sha`,
    - Runs `docker compose up -d --build --remove-orphans`,
    - Polls `http://127.0.0.1:8080/actuator/health` until `"status":"UP"`.
 
 Configure these GitHub repository secrets (**Settings → Secrets and variables → Actions**):
 
-| Secret | Description |
-|---|---|
-| `VPS_HOST` | Oracle VPS IP or hostname |
-| `VPS_USER` | SSH username (e.g. `ubuntu`) |
-| `VPS_SSH_KEY` | Private SSH key matching `~/.ssh/authorized_keys` on the VPS |
-| `VPS_SSH_PORT` | Optional SSH port (defaults to `22`) |
-| `VPS_APP_DIR` | `/opt/devguard` |
+| Secret | Required | Description |
+|---|---|---|
+| `VPS_HOST` | Yes | Oracle VPS IP or hostname |
+| `VPS_USER` | Yes | SSH username (e.g. `ubuntu`) |
+| `VPS_SSH_KEY` | Yes | Private SSH key matching `~/.ssh/authorized_keys` on the VPS |
+| `VPS_SSH_KNOWN_HOSTS` | Yes | Independently verified `known_hosts` entry copied from the VPS host public key (for example `<VPS_HOST> <ssh-ed25519 key>` from `/etc/ssh/ssh_host_ed25519_key.pub`) |
+| `VPS_APP_DIR` | Yes | Explicit non-tilde deployment path (e.g. `/opt/devguard`) |
+| `VPS_SSH_PORT` | No | SSH port (defaults to `22`) |
+
+Set repository variable `ORACLE_VPS_DEPLOY_ENABLED=false` if automated `main` deployment needs to be explicitly paused.
 
 ---
 
