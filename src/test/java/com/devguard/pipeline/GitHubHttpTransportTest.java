@@ -16,8 +16,11 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -93,6 +96,66 @@ class GitHubHttpTransportTest {
 	}
 
 	@Test
+	void deletesDestinationWhenDeadlineExpiresBeforeArchiveHeaders() throws IOException {
+		CountDownLatch received = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		stallArchiveHeaders(received, release);
+		Path destination = Files.createTempFile(tempDir, "devguard-archive-", ".zip");
+		GitHubHttpTransport transport = transport(Duration.ofSeconds(2), Duration.ofSeconds(1), 1024 * 1024);
+
+		try {
+			assertThatThrownBy(() -> transport.downloadArchive("/stalled-archive", destination))
+					.isInstanceOf(PipelineException.class)
+					.extracting("failureCode")
+					.isEqualTo(FailureCode.UPSTREAM_TIMEOUT);
+			assertThat(received.getCount()).isZero();
+			assertThat(destination).doesNotExist();
+		}
+		finally {
+			release.countDown();
+		}
+	}
+
+	@Test
+	void deletesDestinationAndPreservesInterruptWhileWaitingForArchiveHeaders() throws Exception {
+		CountDownLatch received = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		stallArchiveHeaders(received, release);
+		Path destination = Files.createTempFile(tempDir, "devguard-archive-", ".zip");
+		GitHubHttpTransport transport = transport(Duration.ofSeconds(2), Duration.ofSeconds(10), 1024 * 1024);
+		FutureTask<Boolean> download = new FutureTask<>(() -> {
+			assertThatThrownBy(() -> transport.downloadArchive("/stalled-archive", destination))
+					.isInstanceOf(PipelineException.class)
+					.extracting("failureCode")
+					.isEqualTo(FailureCode.INTERRUPTED);
+			return Thread.currentThread().isInterrupted();
+		});
+		Thread caller = Thread.startVirtualThread(download);
+		try {
+			assertThat(received.await(5, TimeUnit.SECONDS)).isTrue();
+			caller.interrupt();
+			assertThat(download.get(5, TimeUnit.SECONDS)).isTrue();
+			assertThat(destination).doesNotExist();
+		}
+		finally {
+			release.countDown();
+		}
+	}
+
+	@Test
+	void keepsTheCompletedArchiveForExtraction() throws IOException {
+		byte[] archive = new byte[] { 'P', 'K', 3, 4, 1, 2 };
+		replies.add(new StubReply(302, new byte[0], new byte[0], redirectOrigin + "/archive.zip", 0, 0));
+		replies.add(new StubReply(200, archive, new byte[0], null, 0, 0));
+		Path destination = Files.createTempFile(tempDir, "devguard-archive-", ".zip");
+		GitHubHttpTransport transport = transport(Duration.ofSeconds(2), Duration.ofSeconds(2), 1024 * 1024);
+
+		transport.downloadArchive("/repos/octo/demo/zipball/main", destination);
+
+		assertThat(Files.readAllBytes(destination)).containsExactly(archive);
+	}
+
+	@Test
 	void timesOutAcrossRedirectAndSlowArchiveBodyWhenCombinedBudgetExpires() throws IOException {
 		replies.add(new StubReply(302, new byte[0], new byte[0], redirectOrigin + "/archive.zip", 90, 0));
 		replies.add(new StubReply(200, new byte[] { 'P', 'K', 3, 4 }, new byte[] { 5, 6 }, null, 0, 260));
@@ -140,6 +203,21 @@ class GitHubHttpTransportTest {
 				10,
 				20);
 		return new GitHubHttpTransport(apiOrigin, properties);
+	}
+
+	private void stallArchiveHeaders(CountDownLatch received, CountDownLatch release) {
+		apiServer.createContext("/stalled-archive", exchange -> {
+			received.countDown();
+			try {
+				release.await();
+			}
+			catch (InterruptedException ex) {
+				Thread.currentThread().interrupt();
+			}
+			finally {
+				exchange.close();
+			}
+		});
 	}
 
 	private void serve(HttpExchange exchange) throws IOException {
