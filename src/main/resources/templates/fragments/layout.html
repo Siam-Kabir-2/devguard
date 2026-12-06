@@ -32,7 +32,8 @@
                     <a th:href="@{/}" th:attr="aria-current=${title == 'Overview'} ? 'page' : null">Overview</a>
                     <a th:href="@{/dashboard}" th:attr="aria-current=${title == 'Dashboard'} ? 'page' : null">Dashboard</a>
                     <a th:href="@{/projects}" th:attr="aria-current=${title == 'Projects'} ? 'page' : null">Projects</a>
-                    <a th:href="@{/#reports}">Scan reports</a>
+                    <a sec:authorize="isAuthenticated()" th:href="@{/dashboard#dash-scans}">Scan reports</a>
+                    <a sec:authorize="!isAuthenticated()" th:href="@{/#reports}">Scan reports</a>
                     <a th:href="@{/#policies}">Release policies</a>
                 </nav>
                 <div class="app-account">
