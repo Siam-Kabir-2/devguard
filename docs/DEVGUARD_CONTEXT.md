@@ -1,7 +1,7 @@
 # DevGuard — Integrated DevSecOps & Software Release Readiness Platform
 ## Canonical engineering specification and Codex handoff (V4.0)
 
-**Updated:** 3 December 2026 | **Course:** CSE 3220 — Software Engineering Lab | **Institution:** KUET | **Repository:** `Siam-Kabir-2/devguard` | **Board:** `DevGuard — Development Board`
+**Updated:** 6 December 2026 | **Course:** CSE 3220 — Software Engineering Lab | **Institution:** KUET | **Repository:** `Siam-Kabir-2/devguard` | **Board:** `DevGuard — Development Board`
 
 ### How to interpret this document
 This is the current V4.0 specification. Use the [development guide](DEVELOPMENT.md) for terminal setup and the [shared contracts](INTEGRATION_CONTRACTS.md) for feature handoffs. The design defines what the team will implement. Compare it with the checkout and GitHub before acting.
@@ -34,7 +34,7 @@ The original teacher instructions explicitly prioritize the professional softwar
 | Testing | >=20 meaningful service-level unit tests using JUnit/Mockito and >=10 controller integration tests using SpringBootTest/MockMvc; CI executes them |
 | Docker | Dockerfile + docker-compose.yml with app and PostgreSQL; `docker compose up --build`; environment variables, no hardcoded credentials |
 | Git | Protected main, develop, feature branches; no direct push to main; PR with >=1 approval |
-| CI/CD | GitHub Actions builds, tests and deploys automatically to Render from main |
+| CI/CD | GitHub Actions builds and tests every protected release. Automatic Oracle Cloud VPS delivery from main is tracked under #10 and #14. |
 | Delivery | Accessible live URL, repository, README with description/architecture/ERD/API/run instructions/CI explanation, 15-minute demo |
 
 Marks: design patterns & code quality 20 (patterns 10, clean code/naming 5, exceptions 5); security 15 (Spring Security 5, password encryption 3, RBAC 7); testing 15 (unit quality 7, integration 5, CI 3); Docker 10 (Dockerfile 4, Compose 4, env 2); Git/CI 15 (protection 5, workflow 5, automatic deployment 5); database 10; deployment/demo 10 (5+5); documentation 5. Total 100. Optional +10 Actuator/Prometheus/Grafana (2+4+4), +10 extra platform deployment/documentation (5+5). Do bonus work only after baseline.
@@ -58,7 +58,7 @@ The original DevGuard proposal preferred ADMIN / DEVELOPER / REVIEWER; the teach
 | Security | BCrypt, server-side sessions, CSRF, explicit RBAC and ownership |
 | Integrations | OSV API, PMD, GitHub REST API; Jackson and Spring HTTP client |
 | Testing | JUnit 5, Mockito, SpringBootTest, MockMvc, PostgreSQL test environment (Testcontainers or CI service) |
-| Delivery | Docker multi-stage build, Compose, GitHub Actions, Render |
+| Delivery | Docker multi-stage build, Compose, GitHub Actions, planned Oracle Cloud VPS behind Nginx with HTTPS |
 | Tooling | Codex and PowerShell, Java 21, Maven Wrapper, Git and GitHub CLI. IntelliJ IDEA and VS Code are optional. |
 
 Preserve an already compatible supported Spring Boot line rather than automatically upgrading major versions. For a genuinely empty scaffold, choose a maintained stable Spring Boot release compatible with Java 21, required starters, Flyway PostgreSQL, Thymeleaf extras if used, and teacher lab environment; confirm from official docs/Initializr, pin it in POM and record rationale. Do not blindly use latest, snapshot or milestone. Use Boot dependency management for Spring dependencies; pin versions of other tools/plugins not managed by Boot. No mix of `javax.*` and `jakarta.*` APIs. Verify `java -version`, `./mvnw -v`/`mvnw.cmd -v`, and dependency tree. If already using a different valid package, document rather than rename for aesthetics. Don't introduce Lombok or mapstruct merely to reduce lines; ordinary explicit code is acceptable.
@@ -129,7 +129,6 @@ devguard/                                  # one Git root
 ├── .env.example
 ├── Dockerfile
 ├── docker-compose.yml
-├── render.yaml                            # if actual deployment uses it
 └── README.md
 ```
 
@@ -392,7 +391,7 @@ Updated assignment overrides all earlier handbooks: **Siam (`Siam-Kabir-2`) Memb
 
 **#10 Configure Docker and GitHub Actions CI/CD** (`feature/10-docker-ci`). Multi-stage Dockerfile, Compose with PostgreSQL, safe env, PMD runtime, CI wrapper build and both test suites, named required check, reviewed deploy workflow for main. Acceptance: local Compose verified, CI logs prove tests execute, no secrets/unsafe untrusted PR triggers, required checks wired only after valid workflow exists. Coordinate with foundation owner. Do not bypass ruleset to install workflow.
 
-**#14 Deploy DevGuard Application to Render** (`feature/14-render-deployment`). Configure actual service/database and necessary secrets with owner authorization, production profile/health, automated deploy after main CI; verify publicly accessible URL and login/analysis. Acceptance: reachable live application, DB persists, real deploy logs, README URL/setup/limitations, no public credentials. Free hosting limits must be checked; if PMD/resource limits prevent use, constrain scans/document limitations, not fake live analysis. Do not provision paid service without approval.
+**#14 Deploy DevGuard to the Oracle Cloud VPS.** Shawon owns the VPS runtime and CI-gated deployment implementation. Verify the public HTTPS URL, authentication and analysis, PostgreSQL persistence across restart, and deployment logs that identify the exact release SHA. Document the live URL, setup and limitations in the README. Keep production credentials outside Git.
 
 ### Shared
 **#11 Implement Comprehensive Unit and Integration Testing.** All three author own tests, review shared contracts and verify aggregate counts. Siam 7 unit / 4 integration; Fatema 7 / 3; Shawon 6 / 3 minimum; aim higher when meaningful. Acceptance: >=20 unit and >=10 integration actual successful tests, no skipped/disabled tests counted, negative and failure cases covered, CI artifacts/logs, no external live credentials for required tests.
@@ -429,7 +428,7 @@ Both rulesets apply to both branches. The administrator exception applies only t
 
 On a feature PR to develop, use `Refs #N`, list scope and test results, and address review feedback on the same branch. Use `Closes #N` on a default-branch merge only when its acceptance criteria are complete. Merge `origin/develop` into your existing feature branch when required by the base check. Resolve shared-schema or API conflicts with the owning teammate, then verify and push that feature branch. Do not rewrite shared history. After a bad merge, use a revert PR and coordinate migration or deployment rollback.
 
-After feature integration and full verification, the release PR goes from develop to main. CI must run on the merged main commit before automatic Render deployment under #10/#14. Verify live health and the intended deployed SHA, then record the deployment evidence. Direct protected-branch pushes are outside the workflow.
+After feature integration and full verification, the release PR goes from develop to main. CI must pass on the merged main commit before any deployment. Under #10/#14, Shawon will implement the VPS deployment and verify live health and the deployed SHA. Direct protected-branch pushes are outside the workflow.
 
 ## 16. GitHub issues and project access
 
@@ -439,7 +438,7 @@ Use your own authenticated GitHub CLI account for repository operations. A perso
 |---|---|
 | Siam (`Siam-Kabir-2`) | #1 foundation, #2 PostgreSQL and Flyway, #3 auth/RBAC, #8 OSV |
 | Fatema (`kaberi-ftm`) | #4 Thymeleaf UI, #5 project CRUD, #6 PMD, #13 report UI |
-| Shawon (`Shahidur8381`) | #7 GitHub integration, #9 release engine, #10 Docker/CI, #14 Render |
+| Shawon (`Shahidur8381`) | #7 GitHub integration, #9 release engine, #10 Docker/CI, #14 Oracle Cloud VPS |
 | All three | #11 testing, #12 documentation and demo |
 
 ```powershell
@@ -454,16 +453,17 @@ An issue's open/closed state and its project Status are separate. Use Todo for p
 ## 17. Docker, configuration, CI/CD and deployment
 
 ### Configuration contract
-Use Spring Boot environment mapping and documented `.env.example` placeholders; all actual secrets external. Example names (reconcile actual names, avoid multiple competing schemes): `SPRING_DATASOURCE_URL` (JDBC PostgreSQL URL), `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`, `SPRING_PROFILES_ACTIVE`, `PORT` (map `server.port: ${PORT:8080}`), optional `GITHUB_TOKEN` (read-only upstream), scan limit/timeout configuration (`DEVGUARD_SCAN_MAX_FILES`, `DEVGUARD_SCAN_TIMEOUT` etc. bind and validate with ConfigurationProperties if implemented). Compose DB variables `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`; map to app connection URL `jdbc:postgresql://db:5432/...`. No production default credentials, real password examples or committed `.env`. Document host vs container DB hostname. Spring profile `local` or `prod` as needed, `test` isolated; fail fast on missing required config. Use `spring.jpa.hibernate.ddl-auto=validate`, Flyway enabled, open-in-view disabled if compatible with explicit fetch/DTOs, correct encoding/UTC. Do not silently disable security or migrations for local/demo. Render PostgreSQL URL may not be JDBC syntax; supply correct JDBC URL and separately protected credentials. Require TLS per hosting docs. Never log connection secrets.
+Use Spring Boot environment mapping and documented `.env.example` placeholders; all actual secrets external. Example names (reconcile actual names, avoid multiple competing schemes): `SPRING_DATASOURCE_URL` (JDBC PostgreSQL URL), `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`, `SPRING_PROFILES_ACTIVE`, `PORT` (map `server.port: ${PORT:8080}`), optional `GITHUB_TOKEN` (read-only upstream), scan limit/timeout configuration (`DEVGUARD_SCAN_MAX_FILES`, `DEVGUARD_SCAN_TIMEOUT` etc. bind and validate with ConfigurationProperties if implemented). Compose DB variables `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`; map to app connection URL `jdbc:postgresql://db:5432/...`. No production default credentials, real password examples or committed `.env`. Document host vs container DB hostname. Spring profile `local` or `prod` as needed, `test` isolated; fail fast on missing required config. Use `spring.jpa.hibernate.ddl-auto=validate`, Flyway enabled, open-in-view disabled if compatible with explicit fetch/DTOs, correct encoding/UTC. Do not silently disable security or migrations for local/demo. Keep PostgreSQL on the private application network and store its credentials separately. Never log connection secrets.
 
 ### Docker and Compose — Shawon with Siam
 Multi-stage Docker build: JDK 21 build stage using wrapper, deterministic POM cache, build jar; JRE 21 runtime stage with pinned PMD runtime or embedded PMD dependency as chosen; non-root user, writable bounded temp workspace, port 8080/PORT mapping, use `java -jar`, signal handling; do not ship source or secret files unnecessarily. Base images and external tools pinned to compatible supported versions. Tests run in CI before artifact/image deployment; Docker package step may omit duplicate integration execution only when separately verified CI gate exists, never count Docker build as test proof. Use Compose services `app`, `db`, named DB volume, network, health check (`pg_isready`), sensible startup order and application retry; no public DB port unless needed by a host-run app (bind loopback). Use env variables from developer `.env`, document sample creation; app port exposed locally; Docker secrets not baked into image. Run `docker compose config` without leaking env output, `docker compose up --build`, check `docker compose ps`, safe logs and HTTP health/login. Verify persistence after restart; do not `down -v` or destroy teammate DB without explicit approval. Use native PostgreSQL for the terminal host-run path, or explicitly publish a loopback-only port in a local Compose override. Document the stop procedure.
 
 ### GitHub Actions — Shawon
-A PR workflow triggers on PRs to develop/main and push to main/develop where relevant. Use least permissions (`contents: read` for build/test), checkout trusted ref, set up Java 21 and Maven cache, run wrapper `clean verify` with real PostgreSQL via testcontainers or service container as agreed. Ensure all Surefire/Failsafe tests run, publish sanitized test reports (even on failure if useful), stable required check name e.g. `build-and-test`. Use supported official actions pinned to stable release or reviewed SHA; verify current versions. Avoid `pull_request_target` running untrusted PR code with secrets. PR workflows must not deploy or expose credentials. Never make deployment bypass tests. Deploy job on successful push to main only (same workflow with `needs: build-and-test` and explicit event/ref condition or verified equivalent); concurrency control to avoid stale production deploy, secrets environment restricted. Use Render deploy hook/API stored in GitHub Actions secret, or deploy exact tested image/commit via verified supported mechanism. A hook triggering latest commit can race: verify deployed commit equals intended main SHA; prefer exact-commit supported flow if available. Choose one deployment trigger; disable competing automatic Render git deploy if using Actions-controlled gating, with owner approval. Confirm CI pass and actual deploy logs; HTTP hook acceptance alone is not successful deployment. No secret printed in logs, no deployment from feature branches. No fake check passing. If required checks configured before workflow exists, use owner-approved bootstrap path without direct protected pushes.
+A PR workflow triggers on PRs and pushes to develop/main. Use least permissions (`contents: read` for build/test), check out the trusted ref, set up Java 21 and Maven cache, and run wrapper `clean verify` with real PostgreSQL. Keep `build-and-test` stable and verify the required Surefire and Failsafe suites execute. Use supported official actions pinned to reviewed revisions. PR workflows must not deploy or expose credentials. The current workflow builds and tests. The VPS deployment is a separate implementation under #14. It must use the exact tested main release, use restricted credentials, avoid concurrent deployments, and record the deployed SHA and health. Never deploy feature branches or bypass required CI.
 
-### Render deployment
-Check current free-tier resources, service/database lifetime, memory and build support; do not promise perpetually free PostgreSQL or production availability. One web service + PostgreSQL; configure correct Docker build context and environment, internal DB address if available, health endpoint, production settings, HTTPS. Set limited JVM heap/scan concurrency conservatively for actual plan; test memory/time caps on representative repo. PMD and archive extraction can exceed small service limits; enforce caps and report incomplete evidence instead of pretending success. If free DB expires or pricing changes, document options and request approval for paid resources, do not create bills. Persist only DB, temporary scan workspaces ephemeral and cleaned. Live check: health, auth with safe test user, create project, actual bounded analysis with known public sample and verify history after restart. Record public URL, deployed SHA, deployment date and CI link in release notes, not hardcoded fabricated links. Rollback by verified known-good Render deployment or reviewed revert according to policy; preserve data/migration compatibility and coordinate backup. Avoid destructive schema rollback.
+### Oracle Cloud VPS deployment
+
+See the [production deployment handoff](DEVELOPMENT.md#production-deployment-handoff) for the runtime boundary, HTTPS and database requirements, and live acceptance evidence. Size the JVM and scan limits for the actual VPS. Confirm rollback can restore a known-good application release with its database compatibility and backups intact.
 
 ### Optional monitoring
 Actuator minimal public health only; metrics/admin endpoints restricted. Prometheus scrape endpoint authenticated/private, Grafana dashboard with request latency/errors, scan counts/duration and resource use; do not label metrics with secrets, full URLs or unbounded project IDs. Optional local monitoring Compose profile; don't expose Grafana default credentials. Additional platform only after baseline and explicit resource approval.
@@ -480,7 +480,7 @@ No date-based sprint management or extra board fields; phases are an execution d
 | 3 Integration seams | Shawon #7, all coordinate | Repository snapshot and analysis strategy/result contracts; mocked adapter tests; no circular dependencies |
 | 4 Scanner modules | Siam #8, Fatema #6, Shawon #7 | Commit-specific source, real OSV/PMD/GitHub evidence; outcome/error/coverage contracts |
 | 5 Assessment & UI | Shawon #9, Fatema #13 | Policy CRUD, release engine, persisted scans/reports, responsive real UI; complete vertical scan journey |
-| 6 Quality/delivery | All #11; Shawon #10/#14 | 20+10 real tests in CI, Docker compose, reviewed PR release, automatic Render deploy and live smoke checks |
+| 6 Quality/delivery | All #11; Shawon #10/#14 | 20+10 real tests in CI, Docker Compose, reviewed PR release, CI-gated Oracle VPS deployment and live smoke checks |
 | 7 Documentation/demo | All #12 | Accurate diagrams, API/run instructions, contributions, demo; optional bonus only after baseline |
 
 ### Coordination responsibilities
@@ -497,7 +497,7 @@ Siam is foundation owner and coordinates POM, shared DB migrations, security and
 | Scanned repo execution/SSRF/XXE/path traversal | fixed hosts, secure parser/archive, no build execution, bounded sandbox/cleanup, fixtures |
 | Missing data reported green | normalized result coverage, UNKNOWN/INCOMPLETE policy, tests |
 | GitHub/OSV rate limits or downtime | bounded timeouts/retries, explicit failure, mocks for required CI |
-| Render memory/DB expiration/free limits | constrain scan workload, verify service/DB availability, monitor, document limitations |
+| VPS resource limits or database loss | constrain scan workload, verify service and database availability, and test backups and recovery |
 | Secrets leaked to public repo | env/secret storage, review staged diff, least privilege, rotate compromised token |
 | Tests pass locally but CI misses ITs | wrapper, Failsafe/Surefire config, actual report counts, isolated PostgreSQL |
 | UI overinvestment | reusable Bootstrap fragments, functional MVP first, real evidence only |
@@ -506,7 +506,7 @@ Siam is foundation owner and coordinates POM, shared DB migrations, security and
 Document actual architecture, ERD, UML patterns, API, use cases, test evidence, ADRs and risks as features land. Keep PowerShell setup, run and verification commands in the development guide. Record deployment URLs and screenshots only when verified, and keep the README and integration contracts aligned with the code.
 
 ### 15-minute demo plan (all members)
-2 min problem/architecture & roles; 3 min register/login/RBAC/project CRUD; 4 min actual repository scan and explain OSV/PMD/GitHub evidence + release rules, including incomplete case if possible; 2 min code/design patterns/DB; 2 min tests and CI/PR evidence; 2 min Docker/Render live delivery, limitations and Q&A transition. Divide ownership based on actual contribution; each teammate must understand shared contracts and be able to locate/change their own code. Prepare a small known public repository fixture with expected outcomes (clearly label test data, don't fake live results). Have screenshots/recorded evidence as fallback for internet failure, explain if live unavailable. Show actual deployed URL and repository.
+2 min problem/architecture & roles; 3 min register/login/RBAC/project CRUD; 4 min actual repository scan and explain OSV/PMD/GitHub evidence + release rules, including incomplete case if possible; 2 min code/design patterns/DB; 2 min tests and CI/PR evidence; 2 min Docker and live delivery, limitations and Q&A transition. Divide ownership based on actual contribution; each teammate must understand shared contracts and be able to locate/change their own code. Prepare a small known public repository fixture with expected outcomes (clearly label test data, don't fake live results). Have screenshots/recorded evidence as fallback for internet failure, explain if live unavailable. Show actual deployed URL and repository.
 
 ## 20. Operating protocol for Codex and current project state
 
@@ -529,4 +529,4 @@ Current tooling references checked 2026-12-03:
 - GitHub Projects API: https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects
 - GitHub ruleset layering: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets
 
-Implementation documentation to consult for pinned versions and exact syntax (do not assume old examples always current): https://docs.spring.io/spring-boot/ , https://docs.spring.io/spring-security/reference/ , https://maven.apache.org/wrapper/ , https://www.postgresql.org/docs/ , https://documentation.red-gate.com/flyway , https://google.github.io/osv.dev/api/ , https://docs.pmd-code.org/ , https://docs.github.com/en/rest , https://docs.docker.com/compose/ , https://docs.github.com/en/actions , https://render.com/docs .
+Implementation documentation to consult for pinned versions and exact syntax (do not assume old examples always current): https://docs.spring.io/spring-boot/ , https://docs.spring.io/spring-security/reference/ , https://maven.apache.org/wrapper/ , https://www.postgresql.org/docs/ , https://documentation.red-gate.com/flyway , https://google.github.io/osv.dev/api/ , https://docs.pmd-code.org/ , https://docs.github.com/en/rest , https://docs.docker.com/compose/ , https://docs.github.com/en/actions .

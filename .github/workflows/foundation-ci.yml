@@ -80,31 +80,3 @@ jobs:
         run: |
           docker compose --env-file .env.example config -q
           docker build -t devguard:ci .
-
-  deploy-render:
-    needs: build-and-test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Trigger Render deploy hook
-        env:
-          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
-          DEPLOY_REF: ${{ github.sha }}
-        run: |
-          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
-            echo "RENDER_DEPLOY_HOOK_URL secret is not configured; skipping deploy webhook."
-            exit 0
-          fi
-          TARGET_URL="$(python3 - <<'PY'
-          import os
-          from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
-
-          parts = urlsplit(os.environ["RENDER_DEPLOY_HOOK_URL"])
-          query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "ref"]
-          query.append(("ref", os.environ["DEPLOY_REF"]))
-          print(urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment)))
-          PY
-          )"
-          curl -fsS -X POST "$TARGET_URL"
-          echo "Triggered Render deployment for commit $DEPLOY_REF."
