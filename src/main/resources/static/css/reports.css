@@ -1,0 +1,99 @@
+/* Report and scan history screens. Uses the tokens from devguard.css. */
+
+.sha {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: .85rem;
+    overflow-wrap: anywhere;
+}
+
+.decision-banner {
+    padding: var(--dg-space-3) 1.15rem;
+    margin-bottom: var(--dg-space-3);
+    border: 1px solid var(--dg-line);
+    border-left-width: .35rem;
+    border-radius: var(--dg-radius);
+    background: var(--dg-surface);
+}
+
+.decision-banner h2 {
+    margin-bottom: var(--dg-space-1);
+    font-size: 1.1rem;
+    font-weight: 750;
+}
+
+.decision-banner p {
+    margin-bottom: 0;
+}
+
+.decision-ready { border-left-color: var(--dg-ok); }
+.decision-not_ready { border-left-color: var(--dg-danger); }
+.decision-incomplete { border-left-color: var(--dg-warn); }
+
+.meta-list dt {
+    color: var(--dg-muted);
+    font-weight: 600;
+}
+
+.meta-list dd {
+    overflow-wrap: anywhere;
+}
+
+.tab-count {
+    margin-left: .35rem;
+    color: var(--dg-muted);
+    font-size: .8rem;
+    font-weight: 500;
+}
+
+.nav-tabs .nav-link {
+    color: var(--dg-ink);
+}
+
+.nav-tabs .nav-link.active {
+    font-weight: 700;
+}
+
+.evidence-pane {
+    padding: var(--dg-space-3) 0 0;
+}
+
+.cell-wrap {
+    max-width: 32rem;
+    overflow-wrap: anywhere;
+}
+
+.scan-project {
+    min-width: 8rem;
+}
+
+.start-scan {
+    display: grid;
+    justify-items: end;
+    gap: var(--dg-space-1);
+}
+
+.sample-banner {
+    margin-bottom: var(--dg-space-3);
+}
+
+.metric {
+    margin: 0;
+    font-size: 2rem;
+    font-weight: 750;
+    letter-spacing: -.03em;
+}
+
+.decision-counts {
+    display: grid;
+    gap: var(--dg-space-2);
+    padding: 0;
+    margin: 0;
+    list-style: none;
+}
+
+.decision-counts li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--dg-space-2);
+}

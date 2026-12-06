@@ -2,6 +2,8 @@
 
 Use Codex, PowerShell, JDK 21, the Maven Wrapper, Git and GitHub CLI. PostgreSQL is required for the default application profile and database integration tests. Docker Compose is an alternative runtime and remains a course delivery requirement.
 
+See [Authentication and account administration](AUTHENTICATION.md) for browser and API flows, first-admin provisioning, and the HTTPS session setting.
+
 ## Clone and configure the tools
 
 Run the clone commands on your first setup. In an existing clone, change to its root and check the remote before editing.
@@ -28,11 +30,13 @@ $env:Path = "$(Join-Path $env:JAVA_HOME 'bin');$env:Path"
 $env:MAVEN_USER_HOME = Join-Path $devGuardTools 'maven'
 $devGuardMavenRepo = Join-Path $env:MAVEN_USER_HOME 'repository'
 $devGuardTemp = Join-Path $devGuardTools 'tmp'
-New-Item -ItemType Directory -Force -Path $env:MAVEN_USER_HOME,$devGuardTemp | Out-Null
+$devGuardJavaUser = Join-Path $devGuardTools 'java-user'
+New-Item -ItemType Directory -Force -Path $env:MAVEN_USER_HOME,$devGuardTemp,$devGuardJavaUser | Out-Null
 $env:TEMP = $devGuardTemp
 $env:TMP = $devGuardTemp
+$env:TMPDIR = $devGuardTemp
 $env:MAVEN_OPTS = "-Dmaven.repo.local=$devGuardMavenRepo"
-$env:JAVA_TOOL_OPTIONS = "-Djava.io.tmpdir=$devGuardTemp"
+$env:JAVA_TOOL_OPTIONS = "-Djava.io.tmpdir=$devGuardTemp -Duser.home=$devGuardJavaUser"
 
 java -version
 javac -version
@@ -44,14 +48,14 @@ Use an unspaced path for the example JVM flags, or quote paths with spaces appro
 ## Build, test and run
 
 ```powershell
-.\mvnw.cmd clean verify
+.\mvnw.cmd clean test
 .\mvnw.cmd '-Dtest=DevguardApplicationTests' test
 .\mvnw.cmd '-Dspring-boot.run.profiles=starter' spring-boot:run
 ```
 
 The starter covers the overview, stylesheets and health without PostgreSQL. From another PowerShell session, use `Invoke-RestMethod http://localhost:8080/actuator/health`. Stop the foreground application with Ctrl+C. After a build, you can also run `java -jar target/devguard-0.0.1-SNAPSHOT.jar --spring.profiles.active=starter`.
 
-On macOS or Linux the same Maven goals use `./mvnw`, for example `./mvnw clean verify`. The CI job uses that wrapper on Linux. Check `target/surefire-reports/` for actual counts. As feature integration tests are added, run them against an isolated PostgreSQL instance through Maven `verify` and inspect the integration reports as well. The course minimum is 20 meaningful unit tests and 10 controller integration tests. The three foundation smoke tests are reported separately.
+On macOS or Linux, use the same goals with `./mvnw`. `test` runs the Surefire suite, including the starter smoke tests. `verify` also runs the PostgreSQL integration suite described below. The course minimum is 20 meaningful unit tests and 10 controller integration tests. Count the database integration suite separately from controller tests.
 
 ## Local PostgreSQL from PowerShell
 
@@ -69,7 +73,9 @@ New-Item -ItemType Directory -Force -Path $devGuardPgRoot | Out-Null
 & "$devGuardPgBin\createdb.exe" -h 127.0.0.1 -p $devGuardPgPort -U devguard -W devguard
 ```
 
-On later sessions, run only the start command. Use the same local JDBC values for the default profile from the repository root. `Read-Host -MaskInput` requires PowerShell 7.2 or newer.
+On later sessions, run only the start command. Before starting the app against an existing database, check `SELECT to_regclass('public.flyway_schema_history')`. If the table exists, inspect installed versions, checksums and success flags. A database at V1 can migrate to V2 and V3 in order. Investigate unexpected history before startup. Keep applied SQL files immutable and use a new migration for a follow-up change. [Migration contract](INTEGRATION_CONTRACTS.md#postgresql-and-flyway)
+
+Use the same local JDBC values for the default profile from the repository root. `Read-Host -MaskInput` requires PowerShell 7.2 or newer.
 
 ```powershell
 $env:SPRING_PROFILES_ACTIVE = 'default'
@@ -99,6 +105,33 @@ After stopping the application, stop your own local cluster from the shell where
 ```
 
 For Compose, copy `.env.example` to `.env` and set a private PostgreSQL password. Run `docker compose config --quiet`, then `docker compose up --build`, `docker compose ps`, and `docker compose down` when finished. Compose uses its own PostgreSQL volume and an internal database hostname. The host application uses the JDBC variables shown above. Configure Docker's storage separately if its images and volumes must live on D:. Preserve database volumes and take backups before any destructive migration or reset.
+
+## Production deployment handoff
+
+Shawon owns the Oracle Cloud VPS deployment in [Issue #14](https://github.com/Siam-Kabir-2/devguard/issues/14). The release workflow runs the required `build-and-test` check for PRs and pushes to `develop` and `main`. Deploy the specific release commit only after its `main` build passes.
+
+- Terminate HTTPS at Nginx. Keep the app reachable only from the reverse proxy and keep PostgreSQL on a private interface or container network.
+- Configure Nginx to set the original host and HTTPS scheme and replace client-supplied forwarding headers. Enable Spring Boot's forwarded-header processing in the VPS environment once the proxy boundary enforces this. Set `DEVGUARD_SESSION_COOKIE_SECURE=true` and verify login redirects and session cookies through the public URL.
+- Run the default PostgreSQL-backed profile with credentials supplied by the VPS runtime. Keep PostgreSQL data in a persistent volume, back it up, and verify Flyway startup and data retention after a restart.
+
+For deployment acceptance, record the deployed commit SHA, public HTTPS URL, health check, and a successful login, project scan, and stored report.
+
+## Verify with PostgreSQL
+
+Run full verification with a disposable PostgreSQL 17 instance on loopback. Use the local PostgreSQL steps above with a separate data directory and port, and create a database named `devguard_test` instead of `devguard`. The test user needs permission to create schemas. The test schemas live for the lifetime of the disposable database.
+
+```powershell
+$env:DEVGUARD_TEST_DB_URL = "jdbc:postgresql://127.0.0.1:$devGuardPgPort/devguard_test"
+$env:DEVGUARD_TEST_DB_USER = 'devguard'
+$env:DEVGUARD_TEST_DB_PASSWORD = Read-Host -MaskInput 'PostgreSQL test password'
+try {
+  .\mvnw.cmd clean verify
+} finally {
+  Remove-Item Env:DEVGUARD_TEST_DB_PASSWORD
+}
+```
+
+Failsafe executes the PostgreSQL `*IT` suites during `verify` and fails when the test database is unavailable. The suites cover migrations, identity persistence, project relationships, real HTTP authentication flows, and concurrent account writes. Check `target/surefire-reports/` and `target/failsafe-reports/` for results. The required `build-and-test` job uses a disposable PostgreSQL service on loopback and checks that both suites executed with zero skips.
 
 ## Feature branches and pull requests
 

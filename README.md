@@ -9,7 +9,7 @@ Open the repository in Codex. Set `JAVA_HOME` to a JDK 21 installation, put its 
 ```powershell
 java -version
 .\mvnw.cmd -v
-.\mvnw.cmd clean verify
+.\mvnw.cmd clean test
 .\mvnw.cmd '-Dspring-boot.run.profiles=starter' spring-boot:run
 ```
 
@@ -22,6 +22,8 @@ Invoke-RestMethod http://localhost:8080/actuator/health
 
 The `starter` profile runs without a database. The default profile uses PostgreSQL and applies Flyway migrations. The root POM remains compatible with IntelliJ IDEA and VS Code, which teammates can use if they already have them.
 
+Run `clean verify` with a disposable PostgreSQL 17 test database to include the migration and persistence tests. The required CI job provisions this database automatically. [Full PostgreSQL verification](docs/DEVELOPMENT.md#verify-with-postgresql)
+
 ## Team guides
 
 - [Terminal setup and contribution workflow](docs/DEVELOPMENT.md) covers cloning, Java 21 and D: storage, Maven, PostgreSQL, optional editors, testing and PRs.
@@ -29,3 +31,5 @@ The `starter` profile runs without a database. The default profile uses PostgreS
 - [V4.0 engineering context](docs/DEVGUARD_CONTEXT.md) records the scope, teacher rubric, architecture, design patterns, responsibilities and deployment strategy.
 
 Protected `main` and `develop` require a PR and the GitHub Actions `build-and-test` check. Contributors require one teammate approval. The repository administrator may use a PR-only exception on the separate review ruleset. See the [current repository rulesets](https://github.com/Siam-Kabir-2/devguard/rules) and the contribution guide.
+
+The planned production target is an Oracle Cloud VPS with Nginx, HTTPS, and persistent PostgreSQL. GitHub Actions verifies the release build, and deployment is tracked separately in [Issue #14](https://github.com/Siam-Kabir-2/devguard/issues/14). See the [production deployment handoff](docs/DEVELOPMENT.md#production-deployment-handoff).

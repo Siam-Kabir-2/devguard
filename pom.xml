@@ -15,6 +15,7 @@
 	<description>Release readiness assessment for Java and Maven projects</description>
 	<properties>
 		<java.version>21</java.version>
+		<pmd.version>7.29.0</pmd.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -58,7 +59,17 @@
 			<artifactId>bootstrap</artifactId>
 			<version>5.3.8</version>
 		</dependency>
+		<dependency>
+			<groupId>us.springett</groupId>
+			<artifactId>cvss-calculator</artifactId>
+			<version>1.5.1</version>
+		</dependency>
 
+		<dependency>
+			<groupId>net.sourceforge.pmd</groupId>
+			<artifactId>pmd-java</artifactId>
+			<version>${pmd.version}</version>
+		</dependency>
 		<dependency>
 			<groupId>org.postgresql</groupId>
 			<artifactId>postgresql</artifactId>
@@ -126,6 +137,13 @@
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-failsafe-plugin</artifactId>
+				<configuration>
+					<failIfNoTests>true</failIfNoTests>
+				</configuration>
 			</plugin>
 		</plugins>
 	</build>
