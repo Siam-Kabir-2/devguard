@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: page('Projects', ~{::main})}">
+<body>
+    <main id="main-content" class="workspace" tabindex="-1">
+        <div th:replace="~{fragments/alerts :: flash}"></div>
+
+        <header class="page-header">
+            <div>
+                <h1 th:text="${project.displayName}">Project</h1>
+                <p>
+                    <a th:href="${project.repositoryUrl}" rel="noopener noreferrer"
+                       th:text="${project.repositoryUrl}">https://github.com/owner/repo</a>
+                </p>
+            </div>
+            <div class="d-flex flex-wrap gap-2" th:if="${canManage and !project.archived}">
+                <a class="btn btn-outline-secondary" th:href="@{/projects/{id}/edit(id=${project.id})}">Edit</a>
+                <form th:action="@{/projects/{id}/archive(id=${project.id})}" method="post"
+                      data-confirm="Archive this project? Its scan history is kept, but you will not be able to change it.">
+                    <button class="btn btn-outline-danger" type="submit">Archive</button>
+                </form>
+            </div>
+        </header>
+
+        <div class="alert alert-secondary" role="status" th:if="${project.archived}">
+            This project is archived. Its history is kept and it can no longer be changed.
+        </div>
+
+        <section class="panel mb-3" aria-labelledby="about-heading">
+            <h2 id="about-heading">About</h2>
+            <p th:if="${project.description != null}" th:text="${project.description}">Description</p>
+            <p class="text-muted" th:if="${project.description == null}">No description.</p>
+            <dl class="row mb-0 small">
+                <dt class="col-sm-3">Status</dt>
+                <dd class="col-sm-9">
+                    <span class="status-badge status-neutral" th:if="${project.archived}">Archived</span>
+                    <span class="status-badge status-info" th:unless="${project.archived}">Active</span>
+                </dd>
+                <dt class="col-sm-3">Added</dt>
+                <dd class="col-sm-9"><time th:datetime="${project.createdAt}" th:text="${project.createdAt}">2026-12-04T10:00:00Z</time></dd>
+                <dt class="col-sm-3">Last changed</dt>
+                <dd class="col-sm-9"><time th:datetime="${project.updatedAt}" th:text="${project.updatedAt}">2026-12-04T10:00:00Z</time></dd>
+            </dl>
+        </section>
+
+        <section class="panel" aria-labelledby="history-heading">
+            <h2 id="history-heading">Scan history</h2>
+            <p class="text-muted">Release decisions and evidence for each scan of this project.</p>
+            <a class="btn btn-outline-secondary" th:href="@{/projects/{id}/analyses(id=${project.id})}">Open scan history</a>
+        </section>
+    </main>
+</body>
+</html>

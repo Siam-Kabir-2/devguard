@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: page('Projects', ~{::main})}">
+<body>
+    <main id="main-content" class="workspace" tabindex="-1">
+        <div th:replace="~{fragments/alerts :: flash}"></div>
+
+        <header class="page-header">
+            <div>
+                <h1>Projects</h1>
+                <p>Public GitHub repositories you can scan for release readiness.</p>
+            </div>
+            <a class="btn btn-primary" th:if="${canCreate}" th:href="@{/projects/new}">Add project</a>
+        </header>
+
+        <form class="row g-2 mb-3" method="get" th:action="@{/projects}" role="search">
+            <div class="col-12 col-md">
+                <label class="visually-hidden" for="q">Search projects</label>
+                <input class="form-control" id="q" name="q" type="search" maxlength="100"
+                       placeholder="Search by name or repository" th:value="${q}">
+            </div>
+            <div class="col-auto d-flex align-items-center">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="archived" name="archived" value="true"
+                           th:checked="${archived}">
+                    <label class="form-check-label" for="archived">Show archived</label>
+                </div>
+            </div>
+            <div class="col-auto">
+                <button class="btn btn-outline-secondary" type="submit">Search</button>
+            </div>
+        </form>
+
+        <section class="empty-state" th:if="${#lists.isEmpty(projects)}" aria-labelledby="empty-heading">
+            <h2 id="empty-heading" class="h6" th:if="${#strings.isEmpty(q)}">No projects yet</h2>
+            <h2 id="empty-heading" class="h6" th:unless="${#strings.isEmpty(q)}">No projects match your search</h2>
+            <p th:if="${#strings.isEmpty(q) and canCreate}">Add a public GitHub repository to start tracking its release readiness.</p>
+            <p th:if="${#strings.isEmpty(q) and !canCreate}">You will see projects here when an owner shares one with you.</p>
+            <p th:unless="${#strings.isEmpty(q)}">Try a different name or clear the search.</p>
+            <a class="btn btn-primary" th:if="${#strings.isEmpty(q) and canCreate}" th:href="@{/projects/new}">Add project</a>
+        </section>
+
+        <div class="panel p-0" th:unless="${#lists.isEmpty(projects)}">
+            <div class="table-responsive">
+                <table class="table data-table align-middle">
+                    <caption class="visually-hidden">Projects you can access</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Project</th>
+                            <th scope="col">Repository</th>
+                            <th scope="col">Status</th>
+                            <th scope="col"><span class="visually-hidden">Actions</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="p : ${projects}">
+                            <th scope="row">
+                                <a th:href="@{/projects/{id}(id=${p.id})}" th:text="${p.displayName}">Project</a>
+                            </th>
+                            <td th:text="${p.repositoryUrl}">https://github.com/owner/repo</td>
+                            <td>
+                                <span class="status-badge status-neutral" th:if="${p.archived}">Archived</span>
+                                <span class="status-badge status-info" th:unless="${p.archived}">Active</span>
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <a class="btn btn-outline-secondary btn-sm" th:href="@{/projects/{id}(id=${p.id})}">View</a>
+                                <a class="btn btn-outline-secondary btn-sm"
+                                   th:if="${!p.archived and (admin or p.ownerId == actorId)}"
+                                   th:href="@{/projects/{id}/edit(id=${p.id})}">Edit</a>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <nav class="pager" th:if="${totalPages > 1}" aria-label="Project pages">
+            <span th:text="|Page ${page + 1} of ${totalPages} · ${totalElements} projects|">Page 1 of 2</span>
+            <span class="d-flex gap-2">
+                <a class="btn btn-outline-secondary btn-sm" th:if="${page > 0}"
+                   th:href="@{/projects(q=${q},archived=${archived},page=${page - 1})}">Previous</a>
+                <a class="btn btn-outline-secondary btn-sm" th:if="${page + 1 < totalPages}"
+                   th:href="@{/projects(q=${q},archived=${archived},page=${page + 1})}">Next</a>
+            </span>
+        </nav>
+    </main>
+</body>
+</html>

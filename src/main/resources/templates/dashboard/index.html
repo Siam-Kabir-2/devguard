@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: page('Dashboard', ~{::main})}">
+<body>
+    <main id="main-content" class="workspace" tabindex="-1">
+        <link rel="stylesheet" th:href="@{/css/reports.css}">
+        <div th:replace="~{fragments/alerts :: flash}"></div>
+
+        <th:block th:if="${sampleData}">
+            <div th:replace="~{fragments/scan :: sampleBanner}"></div>
+        </th:block>
+
+        <header class="page-header">
+            <div>
+                <h1>Dashboard</h1>
+                <p>Your projects, recent scans and release decisions in one place.</p>
+            </div>
+            <a class="btn btn-primary" th:href="@{/projects}">Open projects</a>
+        </header>
+
+        <div class="summary-grid mb-3">
+            <section class="panel" aria-labelledby="dash-projects">
+                <h2 id="dash-projects">Projects</h2>
+
+                <div class="empty-state" th:unless="${projectsAvailable}">
+                    <h3>No project figures yet</h3>
+                    <p>Project counts appear here once project management is connected.</p>
+                </div>
+
+                <th:block th:if="${projectsAvailable}">
+                    <p class="metric" th:text="${projectCount}">0</p>
+                    <p class="text-muted">active projects you can access</p>
+                    <ul class="list-unstyled" th:unless="${#lists.isEmpty(recentProjects)}">
+                        <li th:each="p : ${recentProjects}">
+                            <a th:href="@{/projects/{id}(id=${p.id})}" th:text="${p.displayName}">Project</a>
+                        </li>
+                    </ul>
+                    <div class="empty-state" th:if="${#lists.isEmpty(recentProjects)}">
+                        <h3>No projects yet</h3>
+                        <p>Add a public GitHub repository to start tracking its release readiness.</p>
+                        <a class="btn btn-primary btn-sm" th:if="${canCreate}" th:href="@{/projects/new}">Add project</a>
+                    </div>
+                    <a class="btn btn-outline-secondary btn-sm" th:unless="${#lists.isEmpty(recentProjects)}"
+                       th:href="@{/projects}">View all projects</a>
+                </th:block>
+            </section>
+
+            <section class="panel" aria-labelledby="dash-decisions">
+                <h2 id="dash-decisions">Release decisions</h2>
+                <div class="empty-state" th:if="${#lists.isEmpty(scans)}">
+                    <h3>No decisions yet</h3>
+                    <p>Ready, not ready and incomplete results are summarised here after the first completed scan.</p>
+                </div>
+                <th:block th:unless="${#lists.isEmpty(scans)}">
+                    <ul class="decision-counts">
+                        <li><span class="status-badge status-ok">Ready</span> <strong th:text="${readyCount}">0</strong></li>
+                        <li><span class="status-badge status-danger">Not ready</span> <strong th:text="${notReadyCount}">0</strong></li>
+                        <li><span class="status-badge status-warn">Incomplete</span> <strong th:text="${incompleteCount}">0</strong></li>
+                        <li><span class="status-badge status-info">In progress</span> <strong th:text="${inProgressCount}">0</strong></li>
+                        <li><span class="status-badge status-danger">Failed</span> <strong th:text="${failedCount}">0</strong></li>
+                    </ul>
+                    <p class="form-hint mt-2" th:text="|Based on your ${#lists.size(scans)} most recent scans.|">Based on your 3 most recent scans.</p>
+                </th:block>
+            </section>
+        </div>
+
+        <section class="panel" aria-labelledby="dash-scans">
+            <h2 id="dash-scans">Recent scans</h2>
+            <div class="empty-state" th:if="${#lists.isEmpty(scans)}">
+                <h3>No scans to show</h3>
+                <p>Start a scan from a project. Its status and decision will be listed here.</p>
+            </div>
+            <div class="table-responsive" role="region" tabindex="0" aria-labelledby="dash-scans"
+                 th:unless="${#lists.isEmpty(scans)}">
+                <table class="table data-table align-middle">
+                    <caption class="visually-hidden">Your most recent scans</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Scan</th>
+                            <th scope="col">Project</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Decision</th>
+                            <th scope="col">Vulnerabilities (OSV)</th>
+                            <th scope="col">Code quality (PMD)</th>
+                            <th scope="col">Commit</th>
+                            <th scope="col">Requested</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="scan : ${scans}">
+                            <th scope="row"><a th:href="@{/analyses/{id}/report(id=${scan.id})}" th:text="|#${scan.id}|">#1</a></th>
+                            <td class="cell-wrap scan-project" th:text="${scan.projectName}">Project</td>
+                            <td><span th:replace="~{fragments/scan :: status(${scan.status})}"></span></td>
+                            <td>
+                                <th:block th:if="${scan.decision != null}">
+                                    <span th:replace="~{fragments/scan :: decision(${scan.decision})}"></span>
+                                </th:block>
+                                <span class="text-muted" th:if="${scan.decision == null}">No decision yet</span>
+                            </td>
+                            <td class="cell-wrap" th:text="${scan.dependencyLabel}">Not evaluated</td>
+                            <td class="cell-wrap" th:text="${scan.qualityLabel}">Not evaluated</td>
+                            <td>
+                                <code class="sha text-nowrap" th:if="${scan.commitSha != null}"
+                                      th:text="${scan.shortSha}">a1a1a1a</code>
+                                <span class="text-muted" th:if="${scan.commitSha == null}">Not pinned</span>
+                            </td>
+                            <td><time th:datetime="${scan.requestedAt}" th:text="${scan.requestedAt}">2026-12-04T09:00:00Z</time></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

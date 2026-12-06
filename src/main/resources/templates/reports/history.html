@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{fragments/layout :: page('Projects', ~{::main})}">
+<body>
+    <main id="main-content" class="workspace" tabindex="-1">
+        <link rel="stylesheet" th:href="@{/css/reports.css}">
+
+        <th:block th:if="${sampleData}">
+            <div th:replace="~{fragments/scan :: sampleBanner}"></div>
+        </th:block>
+
+        <header class="page-header">
+            <div>
+                <h1>Scan history</h1>
+                <p>
+                    <a th:href="@{/projects/{id}(id=${history.projectId})}" th:text="${history.projectName}">Project</a>
+                    <span class="status-badge status-neutral ms-1" th:if="${history.archived}">Archived</span>
+                </p>
+            </div>
+            <th:block th:if="${history.canStartScan}">
+                <div th:replace="~{fragments/scan :: startScan(@{/api/v1/projects/{id}/analyses(id=${history.projectId})}, 'Run scan')}"></div>
+            </th:block>
+        </header>
+
+        <section class="empty-state" th:if="${#lists.isEmpty(history.scans.items)}" aria-labelledby="no-scans-heading">
+            <h2 id="no-scans-heading" class="h6">No scans yet</h2>
+            <p th:if="${history.canStartScan}">Run a scan to see its release decision and evidence here.</p>
+            <p th:unless="${history.canStartScan}">Scans appear here once someone with access runs one.</p>
+        </section>
+
+        <div class="panel p-0" th:unless="${#lists.isEmpty(history.scans.items)}">
+            <div class="table-responsive">
+                <table class="table data-table align-middle">
+                    <caption class="visually-hidden">Scans for this project, newest first</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Scan</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Decision</th>
+                            <th scope="col">Commit</th>
+                            <th scope="col">Requested</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="scan : ${history.scans.items}">
+                            <th scope="row">
+                                <a th:href="@{/analyses/{id}/report(id=${scan.id})}" th:text="|#${scan.id}|">#1</a>
+                            </th>
+                            <td><span th:replace="~{fragments/scan :: status(${scan.status})}"></span></td>
+                            <td>
+                                <th:block th:if="${scan.decision != null}">
+                                    <span th:replace="~{fragments/scan :: decision(${scan.decision})}"></span>
+                                </th:block>
+                                <span class="text-muted" th:if="${scan.decision == null}">No decision yet</span>
+                            </td>
+                            <td>
+                                <code class="sha" th:if="${scan.commitSha != null}" th:text="${scan.shortSha}">a1a1a1a</code>
+                                <span class="text-muted" th:if="${scan.commitSha == null}">Not pinned</span>
+                            </td>
+                            <td><time th:datetime="${scan.requestedAt}" th:text="${scan.requestedAt}">2026-12-04T09:00:00Z</time></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <nav class="pager" th:if="${history.scans.totalPages > 1}" aria-label="Scan history pages">
+            <span th:text="|Page ${history.scans.page + 1} of ${history.scans.totalPages} · ${history.scans.totalElements} scans|">Page 1 of 2</span>
+            <span class="d-flex gap-2">
+                <a class="btn btn-outline-secondary btn-sm" th:if="${history.scans.page > 0}"
+                   th:href="@{/projects/{id}/analyses(id=${history.projectId},page=${history.scans.page - 1})}">Previous</a>
+                <a class="btn btn-outline-secondary btn-sm" th:if="${history.scans.page + 1 < history.scans.totalPages}"
+                   th:href="@{/projects/{id}/analyses(id=${history.projectId},page=${history.scans.page + 1})}">Next</a>
+            </span>
+        </nav>
+
+        <script defer th:src="@{/js/analysis-status.js}"></script>
+    </main>
+</body>
+</html>
