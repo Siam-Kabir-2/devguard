@@ -82,7 +82,7 @@ Central REST advice and MVC error views convert validation, forbidden, not found
 
 | Adapter | Input and output |
 |---|---|
-| OSV (#8) | Parse direct, explicitly versioned Maven dependencies using a secure XML reader. Report normalized dependency identity, advisory IDs, severity if known, and total/supported/unresolved lookup counts. Network failure, unsupported versions and partial coverage are explicit. |
+| OSV (#8) | Parse direct root Maven dependencies using a secure XML reader and resolve exact versions within the [supported Maven metadata scope](DEPENDENCY_SCANNER.md#supported-maven-declarations). Report normalized dependency identity, advisory IDs, severity if known, and total/supported/unresolved lookup counts. Network failure, unsupported versions and partial coverage are explicit. |
 | PMD (#6) | Analyze permitted Java files in the bounded snapshot using a pinned PMD and DevGuard ruleset. Report relative paths, rule identifiers, lines, priorities and processing failures. Empty or unsupported source and tool failures are explicit. |
 | GitHub (#7) | Use fixed GitHub upstream hosts, resolve the commit and return workflow status, conclusion, run ID and URL for the same SHA. Pending or missing workflow evidence is unknown for a required gate. |
 
